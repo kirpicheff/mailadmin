@@ -215,14 +215,20 @@ func RegisterMailboxHandlers(g *echo.Group, secret string) {
 						to = append(to, admin.EmailOther)
 					}
 
+					ownerLine := ""
+					if trimmedName := strings.TrimSpace(name); trimmedName != "" {
+						ownerLine = fmt.Sprintf("Владелец: %s\r\n", trimmedName)
+					}
+
 					subject := fmt.Sprintf("Создан новый почтовый ящик: %s", username)
 					body := fmt.Sprintf(
 						"Здравствуйте!\r\n\r\nВ домене %s был создан новый почтовый ящик:\r\n"+
 							"Адрес: %s\r\n"+
 							"Пароль: %s\r\n"+
+							"%s"+
 							"Веб-клиент: %s\r\n\r\n"+
 							"Сообщение создано автоматически почтовой панелью управления.",
-						domainName, username, rawPassword, webmail,
+						domainName, username, rawPassword, ownerLine, webmail,
 					)
 
 					encodedBody := base64.StdEncoding.EncodeToString([]byte(body))
@@ -344,14 +350,20 @@ func RegisterMailboxHandlers(g *echo.Group, secret string) {
 							to = append(to, admin.EmailOther)
 						}
 
+						ownerLine := ""
+						if trimmedName := strings.TrimSpace(name); trimmedName != "" {
+							ownerLine = fmt.Sprintf("Владелец: %s\r\n", trimmedName)
+						}
+
 						subject := fmt.Sprintf("Изменен пароль почтового ящика: %s", username)
 						body := fmt.Sprintf(
 							"Здравствуйте!\r\n\r\nВ домене %s был изменен пароль для почтового ящика:\r\n"+
 								"Адрес: %s\r\n"+
 								"Новый пароль: %s\r\n"+
+								"%s"+
 								"Веб-клиент: %s\r\n\r\n"+
 								"Сообщение создано автоматически почтовой панелью управления.",
-							domainName, username, rawPassword, webmail,
+							domainName, username, rawPassword, ownerLine, webmail,
 						)
 
 						encodedBody := base64.StdEncoding.EncodeToString([]byte(body))
@@ -365,7 +377,7 @@ func RegisterMailboxHandlers(g *echo.Group, secret string) {
 						})
 					}
 				}
-			}(existing.Username, req.Password, existing.Name, existing.Domain, webmailURL)
+			}(existing.Username, req.Password, req.Name, existing.Domain, webmailURL)
 		}
 
 		audit.Log(db.DB, claims.Username, existing.Domain, "update mailbox", existing.Username)
