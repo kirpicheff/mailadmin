@@ -17,6 +17,19 @@ type Config struct {
 	SieveRoot        string
 	LogPath          string
 	DovecotConfigDir string
+
+	// Параметры почтового сервера для autoconfig / autodiscover
+	MailServer  string
+	IMAPHost    string
+	IMAPPort    string
+	IMAPSocket  string
+	SMTPHost    string
+	SMTPPort    string
+	SMTPSocket  string
+	POP3Enabled string
+	POP3Host    string
+	POP3Port    string
+	POP3Socket  string
 }
 
 func LoadConfig() *Config {
@@ -99,5 +112,16 @@ func LoadConfig() *Config {
 		SieveRoot:        sieveRoot,
 		LogPath:          logPath,
 		DovecotConfigDir: dovecotConfigDir,
+		MailServer:       strings.TrimSpace(os.Getenv("MAIL_SERVER")),
+		IMAPHost:         strings.TrimSpace(os.Getenv("IMAP_HOST")),
+		IMAPPort:         strings.TrimSpace(os.Getenv("IMAP_PORT")),
+		IMAPSocket:       strings.TrimSpace(os.Getenv("IMAP_SOCKET")),
+		SMTPHost:         strings.TrimSpace(os.Getenv("SMTP_HOST")),
+		SMTPPort:         strings.TrimSpace(os.Getenv("SMTP_PORT")),
+		SMTPSocket:       strings.TrimSpace(os.Getenv("SMTP_SOCKET")),
+		POP3Enabled:      strings.TrimSpace(os.Getenv("POP3_ENABLED")),
+		POP3Host:         strings.TrimSpace(os.Getenv("POP3_HOST")),
+		POP3Port:         strings.TrimSpace(os.Getenv("POP3_PORT")),
+		POP3Socket:       strings.TrimSpace(os.Getenv("POP3_SOCKET")),
 	}
 }

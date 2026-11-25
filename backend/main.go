@@ -133,6 +133,9 @@ func main() {
 	sieveGroup := apiGroup.Group("/sieve")
 	api.RegisterSieveHandlers(sieveGroup, cfg.JWTSecret, cfg)
 
+	// Эндпоинты автонастройки почтовых клиентов (Thunderbird / Outlook)
+	api.RegisterAutoconfigHandlers(e, cfg)
+
 	// Запуск сервера
 	e.Logger.Fatal(e.Start(cfg.ListenAddr))
 }
