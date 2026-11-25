@@ -16,7 +16,10 @@ if header :contains "subject" "*** SPAM ***"
 
 	expected1 := []Filter{
 		{
+			ID:       "rule_1",
 			Name:     "SPAM",
+			Title:    "SPAM",
+			Label:    "SPAM",
 			MatchAll: true,
 			Active:   true,
 			Conditions: []Condition{
@@ -43,7 +46,10 @@ if header :contains "X-Spam-Status" ["YES"] {
 
 	expected2 := []Filter{
 		{
+			ID:       "rule_1",
 			Name:     "Move spam to spam folder",
+			Title:    "Move spam to spam folder",
+			Label:    "Move spam to spam folder",
 			MatchAll: true,
 			Active:   true,
 			Conditions: []Condition{

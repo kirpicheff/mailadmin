@@ -2,6 +2,7 @@ package auth
 
 import (
 	"crypto/rand"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -32,6 +33,9 @@ func CheckPassword(password, hash string) (bool, error) {
 
 	err := cryptService.Verify(hash, []byte(password))
 	if err != nil {
+		if errors.Is(err, crypt.ErrKeyMismatch) {
+			return false, nil
+		}
 		return false, err
 	}
 
