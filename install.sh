@@ -112,8 +112,38 @@ build_and_restart() {
     done
 }
 
+# --- User and Group Setup ---
+ensure_user() {
+    # Создание группы и пользователя для разделения привилегий
+    if ! getent group mailadmin >/dev/null; then
+        info "Creating mailadmin group..."
+        groupadd -r mailadmin
+    fi
+
+    if ! id -u mailadmin >/dev/null 2>&1; then
+        info "Creating mailadmin user..."
+        EXTRA_GROUPS=""
+        for grp in adm mail dovecot; do
+            if getent group "$grp" >/dev/null; then
+                if [ -z "$EXTRA_GROUPS" ]; then
+                    EXTRA_GROUPS="$grp"
+                else
+                    EXTRA_GROUPS="${EXTRA_GROUPS},${grp}"
+                fi
+            fi
+        done
+
+        if [ -n "$EXTRA_GROUPS" ]; then
+            useradd -r -g mailadmin -s /bin/false -G "$EXTRA_GROUPS" mailadmin
+        else
+            useradd -r -g mailadmin -s /bin/false mailadmin
+        fi
+    fi
+}
+
 # --- Environment Configuration ---
 setup_env() {
+    ensure_user
     ENV_FILE="$INSTALL_DIR/backend/.env"
     if [ ! -f "$ENV_FILE" ]; then
         info "Interactive configuration setup..."
@@ -162,17 +192,7 @@ EOF
 # --- Systemd Setup ---
 setup_service() {
     info "Installing systemd unit files..."
-    
-    # User and Group creation for Privilege Separation
-    if ! getent group mailadmin >/dev/null; then
-        info "Creating mailadmin group..."
-        groupadd -r mailadmin
-    fi
-
-    if ! id -u mailadmin >/dev/null 2>&1; then
-        info "Creating mailadmin user..."
-        useradd -r -g mailadmin -s /bin/false -G adm,mail,dovecot mailadmin || true
-    fi
+    ensure_user
     
     info "Creating socket directory..."
     mkdir -p /var/run/mailadmin
@@ -229,6 +249,14 @@ EOF
     ok "Systemd services registered."
 }
 
+ensure_services() {
+    # Установка unit-файлов, если предыдущая установка была прервана
+    if [ ! -f "/etc/systemd/system/mailadmin-agent.service" ] || [ ! -f "/etc/systemd/system/mailadmin-web.service" ]; then
+        warn "Systemd services not found. Installing..."
+        setup_service
+    fi
+}
+
 # --- Main Entry Point ---
 echo -e "${BLUE}====================================================${NC}"
 echo -e "${BLUE}   MailAdmin Installation & Update Manager${NC}"
@@ -252,6 +280,7 @@ if [ -d "$INSTALL_DIR/.git" ]; then
             info "Updating source code..."
             git pull origin main
             setup_env
+            ensure_services
             build_and_restart
             ok "MailAdmin updated to the latest version."
         else
@@ -261,6 +290,8 @@ if [ -d "$INSTALL_DIR/.git" ]; then
         ok "You are already on the latest version."
         read -p "Would you like to force a rebuild? [y/N]: " FORCE </dev/tty
         if [[ "$FORCE" =~ ^[Yy]$ ]]; then
+            setup_env
+            ensure_services
             build_and_restart
         fi
     fi
@@ -275,14 +306,15 @@ else
     fi
     
     cd "$INSTALL_DIR"
+    ensure_user
     setup_env
     setup_service
     build_and_restart
     
     echo -e "${GREEN}====================================================${NC}"
     ok "INSTALLATION FINISHED!"
-    info "Web Port: 8081 (Check docker-compose.yml or your Nginx config)"
     info "API Port: $LISTEN_ADDR"
+    info "Web Base Path: $WEB_BASE_PATH"
     warn "Make sure to point your Nginx to $INSTALL_DIR/frontend/dist"
     echo -e "${GREEN}====================================================${NC}"
 fi
