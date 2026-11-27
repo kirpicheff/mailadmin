@@ -66,7 +66,30 @@ build_and_restart() {
         info "Building Vue frontend (this may take a minute)..."
         cd "$INSTALL_DIR/frontend"
         npm install --no-audit --no-fund
-        npm run build
+
+        ENV_FILE="$INSTALL_DIR/backend/.env"
+        WEB_BASE_PATH=""
+        if [ -f "$ENV_FILE" ]; then
+            WEB_BASE_PATH=$(grep -E '^WEB_BASE_PATH=' "$ENV_FILE" | tail -n 1 | cut -d '=' -f2- | tr -d '\r' | sed 's/^["'\'']//;s/["'\'']$//')
+        fi
+
+        if [ -n "$WEB_BASE_PATH" ]; then
+            # Нормализация базового пути: должен начинаться и заканчиваться на /
+            [[ "$WEB_BASE_PATH" != /* ]] && WEB_BASE_PATH="/$WEB_BASE_PATH"
+            [[ "$WEB_BASE_PATH" != */ ]] && WEB_BASE_PATH="$WEB_BASE_PATH/"
+
+            if [ "$WEB_BASE_PATH" = "/" ]; then
+                API_URL="/api"
+            else
+                API_URL="${WEB_BASE_PATH%/}/api"
+            fi
+
+            info "Building frontend with base=${WEB_BASE_PATH} and VITE_API_URL=${API_URL}..."
+            VITE_API_URL="$API_URL" npm run build -- --base="$WEB_BASE_PATH"
+        else
+            npm run build
+        fi
+
         ok "Frontend built successfully in $INSTALL_DIR/frontend/dist"
     else
         error "Frontend directory not found in $INSTALL_DIR"
@@ -113,11 +136,20 @@ setup_env() {
         read -r USER_LISTEN </dev/tty
         LISTEN_ADDR=${USER_LISTEN:-$DEFAULT_LISTEN}
 
+        # WEB_BASE_PATH
+        DEFAULT_BASE_PATH="/mailadmin/"
+        printf "${YELLOW}Enter Web Base Path (e.g. / or /mailadmin/)${NC} [${DEFAULT_BASE_PATH}]: "
+        read -r USER_BASE_PATH </dev/tty
+        WEB_BASE_PATH=${USER_BASE_PATH:-$DEFAULT_BASE_PATH}
+        [[ "$WEB_BASE_PATH" != /* ]] && WEB_BASE_PATH="/$WEB_BASE_PATH"
+        [[ "$WEB_BASE_PATH" != */ ]] && WEB_BASE_PATH="$WEB_BASE_PATH/"
+
         # Save to file
         cat <<EOF > "$ENV_FILE"
 DB_DSN=$DB_DSN
 JWT_SECRET=$JWT_SECRET
 LISTEN_ADDR=$LISTEN_ADDR
+WEB_BASE_PATH=$WEB_BASE_PATH
 EOF
         chown mailadmin:mailadmin "$ENV_FILE" 2>/dev/null || chown mailadmin:mail "$ENV_FILE"
         chmod 600 "$ENV_FILE"
