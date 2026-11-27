@@ -22,6 +22,22 @@ export const useAuthStore = defineStore('auth', {
   },
 
   actions: {
+    async checkSetupStatus() {
+      const { data } = await api.get('/auth/setup-status')
+      return !!data?.needs_setup
+    },
+
+    async setupAdmin(username, password) {
+      const { data } = await api.post('/auth/setup', { username, password })
+      this.accessToken = data.access_token
+      this.user = data.user
+
+      localStorage.setItem('accessToken', data.access_token)
+      localStorage.setItem('user', JSON.stringify(data.user))
+
+      return true
+    },
+
     async login(username, password) {
       try {
         const { data } = await api.post('/auth/login', { username, password })
