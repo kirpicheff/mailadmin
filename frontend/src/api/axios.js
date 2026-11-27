@@ -1,7 +1,26 @@
 import axios from 'axios'
 
+function resolveApiBaseUrl() {
+  if (import.meta.env.VITE_API_URL) {
+    return import.meta.env.VITE_API_URL.replace(/\/+$/, '')
+  }
+
+  if (import.meta.env.DEV) {
+    return 'http://localhost:8080/api'
+  }
+
+  if (typeof window === 'undefined' || !window.location) {
+    return '/api'
+  }
+
+  // Вычисляем базовый путь API относительно текущего адреса (корень / или подкаталог, например /mailadmin/)
+  const pathname = (window.location.pathname || '/').replace(/\/index\.html$/, '')
+  const normalizedBase = pathname.replace(/\/+$/, '')
+  return `${normalizedBase}/api`
+}
+
 const instance = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || 'http://localhost:8080/api',
+  baseURL: resolveApiBaseUrl(),
   withCredentials: true // Для отправки куки с Refresh Token
 })
 
