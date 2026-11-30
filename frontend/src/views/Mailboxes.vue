@@ -94,6 +94,10 @@
         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M17 14v6m-3-3h6M6 10h2a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v2a2 2 0 002 2zm10 0h2a2 2 0 002-2V6a2 2 0 00-2-2h-2a2 2 0 00-2 2v2a2 2 0 002 2zM6 20h2a2 2 0 002-2v-2a2 2 0 00-2-2H6a2 2 0 00-2 2v2a2 2 0 002 2z" /></svg>
         {{ t('mailboxes.actions.mass_create') }}
       </button>
+      <button @click="showImportModal = true" class="px-6 py-3 bg-emerald-600 text-white rounded-2xl font-black uppercase tracking-widest text-[10px] hover:bg-emerald-700 shadow-xl shadow-emerald-500/20 transition-all active:scale-95 flex items-center gap-2">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" /></svg>
+        {{ t('mailboxes.actions.import_csv') }}
+      </button>
       <button @click="downloadCSV" class="px-6 py-3 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 rounded-2xl font-black uppercase tracking-widest text-[10px] hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 transition-all active:scale-95 flex items-center gap-2">
         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" /></svg>
         {{ t('mailboxes.actions.download_csv') }}
@@ -295,6 +299,7 @@
     <MailboxForm v-if="showMailboxModal" :domain="selectedDomain" :item="editingItem" @close="showMailboxModal = false" @save="onSaved" />
     <AliasForm v-if="showAliasModal" :domain="selectedDomain" :item="editingItem" @close="showAliasModal = false" @save="onSaved" />
     <MassCreateModal v-if="showMassCreate" :domain="selectedDomain" @close="showMassCreate = false" @save="onSaved" />
+    <ImportMailboxesModal v-if="showImportModal" :domain="selectedDomain" @close="showImportModal = false" @save="onSaved" />
     <SieveFiltersModal :show="showSieveModal" :username="sieveTarget" @close="showSieveModal = false" />
   </div>
 </template>
@@ -305,6 +310,7 @@ import api from '@/api/axios'
 import MailboxForm from '@/components/MailboxForm.vue'
 import AliasForm from '@/components/AliasForm.vue'
 import MassCreateModal from '@/components/MassCreateModal.vue'
+import ImportMailboxesModal from '@/components/ImportMailboxesModal.vue'
 import SieveFiltersModal from '@/components/SieveFiltersModal.vue'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/store/auth'
@@ -340,6 +346,7 @@ const stats = reactive({
 const showMailboxModal = ref(false)
 const showAliasModal = ref(false)
 const showMassCreate = ref(false)
+const showImportModal = ref(false)
 const showSieveModal = ref(false)
 const sieveTarget = ref('')
 const editingItem = ref(null)
@@ -605,6 +612,8 @@ const batchStatus = async (active) => {
 const onSaved = () => {
   showMailboxModal.value = false
   showAliasModal.value = false
+  showMassCreate.value = false
+  showImportModal.value = false
   fetchData()
   fetchDomains() // Обновляем статистику в списке доменов
 }

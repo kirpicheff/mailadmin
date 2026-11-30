@@ -1,8 +1,10 @@
 package api
 
 import (
+	"crypto/rand"
 	"encoding/base64"
 	"fmt"
+	"math/big"
 	"net"
 	"net/http"
 	"strconv"
@@ -491,6 +493,317 @@ func RegisterMailboxHandlers(g *echo.Group, secret string) {
 		return c.JSON(http.StatusCreated, map[string]interface{}{"created": createdCount})
 	})
 
+	// Импорт ящиков (из CSV/Excel с индивидуальными именами, паролями и квотами)
+	mailboxes.POST("/batch/import", func(c echo.Context) error {
+		type ImportMailboxItem struct {
+			Email    string `json:"email"`
+			Name     string `json:"name"`
+			Password string `json:"password"`
+			Quota    *int64 `json:"quota"`
+			Active   *bool  `json:"active"`
+		}
+		type BatchImportRequest struct {
+			DefaultDomain string              `json:"default_domain"`
+			DefaultQuota  int64               `json:"default_quota"`
+			DefaultActive bool                `json:"default_active"`
+			SkipExisting  bool                `json:"skip_existing"`
+			Items         []ImportMailboxItem `json:"items"`
+		}
+		type ImportItemResult struct {
+			Email             string `json:"email"`
+			Name              string `json:"name"`
+			Status            string `json:"status"`
+			Message           string `json:"message,omitempty"`
+			GeneratedPassword string `json:"generated_password,omitempty"`
+		}
+
+		var req BatchImportRequest
+		if err := c.Bind(&req); err != nil {
+			return c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid request"})
+		}
+		if len(req.Items) == 0 {
+			return c.JSON(http.StatusBadRequest, map[string]string{"error": "items list is empty"})
+		}
+		if req.DefaultQuota < 0 {
+			req.DefaultQuota = 0
+		}
+
+		claims := c.Get("user").(*auth.Claims)
+		defaultDomain := strings.ToLower(strings.TrimSpace(req.DefaultDomain))
+
+		// Кэш проверки доменов, прав доступа и текущих лимитов на время запроса
+		domainAccessCache := make(map[string]bool)
+		domainCache := make(map[string]*models.Domain)
+		domainBoxCount := make(map[string]int64)
+
+		createdCount, updatedCount, skippedCount, failedCount := 0, 0, 0, 0
+		results := make([]ImportItemResult, 0, len(req.Items))
+
+		for _, item := range req.Items {
+			email := strings.ToLower(strings.TrimSpace(item.Email))
+			if email == "" {
+				failedCount++
+				results = append(results, ImportItemResult{
+					Email:   item.Email,
+					Name:    strings.TrimSpace(item.Name),
+					Status:  "error",
+					Message: "empty email",
+				})
+				continue
+			}
+
+			if !strings.Contains(email, "@") && defaultDomain != "" {
+				email = email + "@" + defaultDomain
+			}
+
+			parts := strings.Split(email, "@")
+			if len(parts) != 2 || parts[0] == "" || parts[1] == "" || strings.ContainsAny(email, " \t\r\n") || !strings.Contains(parts[1], ".") {
+				failedCount++
+				results = append(results, ImportItemResult{
+					Email:   email,
+					Name:    strings.TrimSpace(item.Name),
+					Status:  "error",
+					Message: "invalid email format",
+				})
+				continue
+			}
+
+			localPart := parts[0]
+			domain := parts[1]
+			displayName := strings.TrimSpace(item.Name)
+			if displayName == "" {
+				displayName = localPart
+			}
+
+			// Проверка прав доступа к домену
+			allowed, ok := domainAccessCache[domain]
+			if !ok {
+				allowed = hasDomainAccess(claims, domain)
+				domainAccessCache[domain] = allowed
+			}
+			if !allowed {
+				failedCount++
+				results = append(results, ImportItemResult{
+					Email:   email,
+					Name:    displayName,
+					Status:  "error",
+					Message: "access denied to domain",
+				})
+				continue
+			}
+
+			// Проверка существования домена
+			domainRec, exists := domainCache[domain]
+			if !exists {
+				var rec models.Domain
+				if err := db.DB.Where("domain = ?", domain).First(&rec).Error; err == nil {
+					domainRec = &rec
+					var count int64
+					db.DB.Model(&models.Mailbox{}).Where("domain = ?", domain).Count(&count)
+					domainBoxCount[domain] = count
+				}
+				domainCache[domain] = domainRec
+			}
+			if domainRec == nil {
+				failedCount++
+				results = append(results, ImportItemResult{
+					Email:   email,
+					Name:    displayName,
+					Status:  "error",
+					Message: "domain not found",
+				})
+				continue
+			}
+
+			// Проверка существования ящика
+			var existing models.Mailbox
+			err := db.DB.Where("username = ?", email).First(&existing).Error
+			if err == nil {
+				if req.SkipExisting {
+					skippedCount++
+					results = append(results, ImportItemResult{
+						Email:   email,
+						Name:    displayName,
+						Status:  "skipped",
+						Message: "already exists",
+					})
+					continue
+				}
+
+				// Обновление существующего ящика
+				updates := map[string]interface{}{
+					"modified": time.Now(),
+				}
+				if strings.TrimSpace(item.Name) != "" {
+					updates["name"] = displayName
+				}
+				if item.Quota != nil && *item.Quota >= 0 {
+					updates["quota"] = *item.Quota
+				}
+				if item.Active != nil {
+					updates["active"] = *item.Active
+				}
+				if item.Password != "" {
+					hash, hashErr := auth.GenerateHash(item.Password)
+					if hashErr != nil {
+						failedCount++
+						results = append(results, ImportItemResult{
+							Email:   email,
+							Name:    displayName,
+							Status:  "error",
+							Message: "password hashing failed",
+						})
+						continue
+					}
+					updates["password"] = hash
+				}
+
+				if err := db.DB.Model(&models.Mailbox{}).Where("username = ?", email).Updates(updates).Error; err != nil {
+					failedCount++
+					results = append(results, ImportItemResult{
+						Email:   email,
+						Name:    displayName,
+						Status:  "error",
+						Message: err.Error(),
+					})
+					continue
+				}
+
+				updatedCount++
+				results = append(results, ImportItemResult{
+					Email:  email,
+					Name:   displayName,
+					Status: "updated",
+				})
+				continue
+			}
+
+			// Проверка лимита ящиков в домене
+			if domainRec.Mailboxes > 0 && domainBoxCount[domain] >= int64(domainRec.Mailboxes) {
+				failedCount++
+				results = append(results, ImportItemResult{
+					Email:   email,
+					Name:    displayName,
+					Status:  "error",
+					Message: "domain mailbox limit reached",
+				})
+				continue
+			}
+
+			rawPass := item.Password
+			generatedPass := ""
+			if strings.TrimSpace(rawPass) == "" {
+				var genErr error
+				rawPass, genErr = generateImportPassword(12)
+				if genErr != nil {
+					failedCount++
+					results = append(results, ImportItemResult{
+						Email:   email,
+						Name:    displayName,
+						Status:  "error",
+						Message: "password generation failed",
+					})
+					continue
+				}
+				generatedPass = rawPass
+			}
+
+			hash, hashErr := auth.GenerateHash(rawPass)
+			if hashErr != nil {
+				failedCount++
+				results = append(results, ImportItemResult{
+					Email:   email,
+					Name:    displayName,
+					Status:  "error",
+					Message: "password hashing failed",
+				})
+				continue
+			}
+
+			quota := req.DefaultQuota
+			if item.Quota != nil && *item.Quota >= 0 {
+				quota = *item.Quota
+			}
+			active := req.DefaultActive
+			if item.Active != nil {
+				active = *item.Active
+			}
+
+			now := time.Now()
+			box := models.Mailbox{
+				Username:  email,
+				Password:  hash,
+				Name:      displayName,
+				Quota:     quota,
+				LocalPart: localPart,
+				Domain:    domain,
+				Maildir:   fmt.Sprintf("%s/%s/", domain, localPart),
+				Active:    active,
+				Created:   now,
+				Modified:  now,
+			}
+
+			// Отдельная транзакция на каждый ящик, чтобы ошибка одного не откатила остальные
+			tx := db.DB.Begin()
+			if err := tx.Create(&box).Error; err != nil {
+				tx.Rollback()
+				failedCount++
+				results = append(results, ImportItemResult{
+					Email:   email,
+					Name:    displayName,
+					Status:  "error",
+					Message: err.Error(),
+				})
+				continue
+			}
+
+			alias := models.Alias{
+				Address:  email,
+				Goto:     email,
+				Domain:   domain,
+				Created:  now,
+				Modified: now,
+				Active:   true,
+			}
+			if err := tx.Where("address = ?", email).FirstOrCreate(&alias).Error; err != nil {
+				tx.Rollback()
+				failedCount++
+				results = append(results, ImportItemResult{
+					Email:   email,
+					Name:    displayName,
+					Status:  "error",
+					Message: "failed to create alias: " + err.Error(),
+				})
+				continue
+			}
+			tx.Commit()
+
+			domainBoxCount[domain]++
+			createdCount++
+			results = append(results, ImportItemResult{
+				Email:             email,
+				Name:              displayName,
+				Status:            "created",
+				GeneratedPassword: generatedPass,
+			})
+		}
+
+		auditTarget := defaultDomain
+		if auditTarget == "" {
+			auditTarget = "multiple"
+		}
+		audit.Log(db.DB, claims.Username, auditTarget, "batch import mailboxes",
+			fmt.Sprintf("created=%d, updated=%d, skipped=%d, failed=%d", createdCount, updatedCount, skippedCount, failedCount))
+
+		return c.JSON(http.StatusOK, map[string]interface{}{
+			"created": createdCount,
+			"updated": updatedCount,
+			"skipped": skippedCount,
+			"failed":  failedCount,
+			"results": results,
+		})
+	})
+
 	// Массовое удаление ящиков
 	mailboxes.POST("/batch/delete", func(c echo.Context) error {
 		type BatchRequest struct {
@@ -633,5 +946,20 @@ func getWebmailURL(requestHost, mailboxDomain string) string {
 
 	// Если хост вида domain.ru, добавляем webmail.
 	return fmt.Sprintf("https://webmail.%s/", host)
+}
+
+// generateImportPassword генерирует случайный пароль заданной длины для импорта ящиков без пароля
+func generateImportPassword(length int) (string, error) {
+	const charset = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz34679#$@!%&*"
+	result := make([]byte, length)
+	max := big.NewInt(int64(len(charset)))
+	for i := 0; i < length; i++ {
+		n, err := rand.Int(rand.Reader, max)
+		if err != nil {
+			return "", err
+		}
+		result[i] = charset[n.Int64()]
+	}
+	return string(result), nil
 }
 
