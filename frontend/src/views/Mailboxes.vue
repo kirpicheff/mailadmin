@@ -144,6 +144,7 @@
                     ></div>
                     <div class="flex flex-col">
                       <span class="text-sm font-bold text-slate-900 dark:text-white tracking-tight break-all">{{ item.address }}</span>
+                      <span v-if="item.type === 'mailbox' && item.name && item.name.trim()" class="text-xs font-medium text-slate-500 dark:text-slate-400 mt-0.5">{{ item.name }}</span>
                       <div class="flex items-center gap-2 mt-1">
                         <span class="text-[9px] uppercase tracking-tighter text-slate-400 font-black">{{ item.typeName }}</span>
                         <span v-if="searchQuery" class="text-[9px] uppercase font-black text-mail-blue-500 bg-mail-blue-500/10 px-1.5 py-0.5 rounded border border-mail-blue-500/20">
