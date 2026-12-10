@@ -324,6 +324,25 @@
 ### DELETE `/api/aliases/:address`
 Удаление.
 
+### POST `/api/aliases/batch/import`
+Массовый импорт рассылок (алиасов).
+- **Тело запроса**:
+  ```json
+  {
+    "default_domain": "example.com",
+    "default_active": true,
+    "existing_mode": "skip",
+    "items": [
+      {
+        "address": "sales@example.com",
+        "goto": ["user1@example.com", "user2@example.com"]
+      }
+    ]
+  }
+  ```
+  `existing_mode`: `skip` (пропустить существующие), `merge` (объединить получателей без дубликатов), `replace` (перезаписать список получателей).
+- **Успешный ответ (200 OK)**: `{"created": 1, "updated": 0, "skipped": 0, "failed": 0, "results": [...]}`.
+
 ### Алиасы Доменов (`/api/aliases/domain-aliases`)
 *Только для SuperAdmin.*
 - `GET /api/aliases/domain-aliases?domain=...`

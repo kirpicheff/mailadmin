@@ -1,6 +1,7 @@
 package api
 
 import (
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -197,6 +198,334 @@ func RegisterAliasHandlers(g *echo.Group, secret string) {
 		audit.Log(db.DB, claims.Username, existing.Domain, "delete alias", address)
 
 		return c.NoContent(http.StatusNoContent)
+	})
+
+	// Массовый импорт рассылок (алиасов) из CSV
+	aliasGroup.POST("/batch/import", func(c echo.Context) error {
+		type ImportAliasItem struct {
+			Address string   `json:"address"`
+			Goto    []string `json:"goto"`
+			Active  *bool    `json:"active"`
+		}
+		type BatchImportRequest struct {
+			DefaultDomain string            `json:"default_domain"`
+			DefaultActive bool              `json:"default_active"`
+			ExistingMode  string            `json:"existing_mode"` // skip, merge, replace
+			Items         []ImportAliasItem `json:"items"`
+		}
+		type ImportAliasResult struct {
+			Address    string `json:"address"`
+			Recipients int    `json:"recipients"`
+			Status     string `json:"status"`
+			Message    string `json:"message,omitempty"`
+		}
+
+		var req BatchImportRequest
+		if err := c.Bind(&req); err != nil {
+			return c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid request"})
+		}
+		if len(req.Items) == 0 {
+			return c.JSON(http.StatusBadRequest, map[string]string{"error": "items list is empty"})
+		}
+
+		existingMode := strings.ToLower(strings.TrimSpace(req.ExistingMode))
+		if existingMode != "skip" && existingMode != "merge" && existingMode != "replace" {
+			existingMode = "skip"
+		}
+
+		claims := c.Get("user").(*auth.Claims)
+		defaultDomain := strings.ToLower(strings.TrimSpace(req.DefaultDomain))
+
+		// Кэш проверки доменов, прав доступа и лимитов на время запроса
+		domainAccessCache := make(map[string]bool)
+		domainCache := make(map[string]*models.Domain)
+		domainAliasCount := make(map[string]int64)
+
+		isValidEmail := func(addr string) bool {
+			parts := strings.Split(addr, "@")
+			return len(parts) == 2 && parts[0] != "" && parts[1] != "" &&
+				!strings.ContainsAny(addr, " \t\r\n,;") && strings.Contains(parts[1], ".")
+		}
+
+		createdCount, updatedCount, skippedCount, failedCount := 0, 0, 0, 0
+		results := make([]ImportAliasResult, 0, len(req.Items))
+
+		for _, item := range req.Items {
+			address := strings.ToLower(strings.TrimSpace(item.Address))
+			if address == "" {
+				failedCount++
+				results = append(results, ImportAliasResult{
+					Address: item.Address,
+					Status:  "error",
+					Message: "empty address",
+				})
+				continue
+			}
+
+			if !strings.Contains(address, "@") && defaultDomain != "" {
+				address = address + "@" + defaultDomain
+			}
+
+			if !isValidEmail(address) {
+				failedCount++
+				results = append(results, ImportAliasResult{
+					Address: address,
+					Status:  "error",
+					Message: "invalid address format",
+				})
+				continue
+			}
+
+			// Очистка, валидация и дедупликация списка получателей
+			seen := make(map[string]bool, len(item.Goto))
+			cleanGoto := make([]string, 0, len(item.Goto))
+			invalidRcpts := 0
+			for _, raw := range item.Goto {
+				rcpt := strings.ToLower(strings.TrimSpace(raw))
+				if rcpt == "" {
+					continue
+				}
+				if !isValidEmail(rcpt) {
+					invalidRcpts++
+					continue
+				}
+				if !seen[rcpt] {
+					seen[rcpt] = true
+					cleanGoto = append(cleanGoto, rcpt)
+				}
+			}
+
+			if len(cleanGoto) == 0 {
+				failedCount++
+				msg := "empty recipients list"
+				if invalidRcpts > 0 {
+					msg = "no valid recipients"
+				}
+				results = append(results, ImportAliasResult{
+					Address: address,
+					Status:  "error",
+					Message: msg,
+				})
+				continue
+			}
+
+			domain := strings.Split(address, "@")[1]
+
+			// Проверка прав доступа к домену
+			allowed, ok := domainAccessCache[domain]
+			if !ok {
+				allowed = hasDomainAccess(claims, domain)
+				domainAccessCache[domain] = allowed
+			}
+			if !allowed {
+				failedCount++
+				results = append(results, ImportAliasResult{
+					Address:    address,
+					Recipients: len(cleanGoto),
+					Status:     "error",
+					Message:    "access denied to domain",
+				})
+				continue
+			}
+
+			// Проверка существования домена и подсчёт текущих алиасов
+			domainRec, exists := domainCache[domain]
+			if !exists {
+				var rec models.Domain
+				if err := db.DB.Where("domain = ?", domain).First(&rec).Error; err == nil {
+					domainRec = &rec
+					var count int64
+					db.DB.Model(&models.Alias{}).Where("domain = ? AND address != goto", domain).Count(&count)
+					domainAliasCount[domain] = count
+				}
+				domainCache[domain] = domainRec
+			}
+			if domainRec == nil {
+				failedCount++
+				results = append(results, ImportAliasResult{
+					Address:    address,
+					Recipients: len(cleanGoto),
+					Status:     "error",
+					Message:    "domain not found",
+				})
+				continue
+			}
+
+			// Защита от перезаписи существующего почтового ящика
+			var mailboxCount int64
+			db.DB.Model(&models.Mailbox{}).Where("username = ?", address).Count(&mailboxCount)
+			if mailboxCount > 0 {
+				failedCount++
+				results = append(results, ImportAliasResult{
+					Address:    address,
+					Recipients: len(cleanGoto),
+					Status:     "error",
+					Message:    "mailbox with this address already exists",
+				})
+				continue
+			}
+
+			// Проверка существования алиаса
+			var existing models.Alias
+			err := db.DB.Where("address = ?", address).First(&existing).Error
+			if err == nil {
+				if existing.Goto == "[ALL_MAILBOXES]" && !claims.SuperAdmin {
+					failedCount++
+					results = append(results, ImportAliasResult{
+						Address:    address,
+						Recipients: len(cleanGoto),
+						Status:     "error",
+						Message:    "only superadmins can manage global aliases",
+					})
+					continue
+				}
+
+				if existingMode == "skip" {
+					skippedCount++
+					results = append(results, ImportAliasResult{
+						Address:    address,
+						Recipients: len(cleanGoto),
+						Status:     "skipped",
+						Message:    "already exists",
+					})
+					continue
+				}
+
+				var finalGoto []string
+				detailMsg := ""
+				if existingMode == "merge" {
+					if existing.Goto == "[ALL_MAILBOXES]" {
+						failedCount++
+						results = append(results, ImportAliasResult{
+							Address:    address,
+							Recipients: len(cleanGoto),
+							Status:     "error",
+							Message:    "cannot merge with global alias",
+						})
+						continue
+					}
+					mergedSeen := make(map[string]bool)
+					for _, part := range strings.Split(existing.Goto, ",") {
+						p := strings.ToLower(strings.TrimSpace(part))
+						if p != "" && !mergedSeen[p] {
+							mergedSeen[p] = true
+							finalGoto = append(finalGoto, p)
+						}
+					}
+					added := 0
+					for _, rcpt := range cleanGoto {
+						if !mergedSeen[rcpt] {
+							mergedSeen[rcpt] = true
+							finalGoto = append(finalGoto, rcpt)
+							added++
+						}
+					}
+					if added == 0 {
+						skippedCount++
+						results = append(results, ImportAliasResult{
+							Address:    address,
+							Recipients: len(finalGoto),
+							Status:     "skipped",
+							Message:    "no new recipients",
+						})
+						continue
+					}
+					detailMsg = fmt.Sprintf("+%d", added)
+				} else {
+					// replace
+					finalGoto = cleanGoto
+				}
+
+				updates := map[string]interface{}{
+					"goto":     strings.Join(finalGoto, ","),
+					"modified": time.Now(),
+				}
+				if item.Active != nil {
+					updates["active"] = *item.Active
+				}
+
+				if err := db.DB.Model(&models.Alias{}).Where("address = ?", address).Updates(updates).Error; err != nil {
+					failedCount++
+					results = append(results, ImportAliasResult{
+						Address:    address,
+						Recipients: len(finalGoto),
+						Status:     "error",
+						Message:    err.Error(),
+					})
+					continue
+				}
+
+				updatedCount++
+				results = append(results, ImportAliasResult{
+					Address:    address,
+					Recipients: len(finalGoto),
+					Status:     "updated",
+					Message:    detailMsg,
+				})
+				continue
+			}
+
+			// Проверка лимита алиасов в домене
+			if domainRec.Aliases > 0 && domainAliasCount[domain] >= int64(domainRec.Aliases) {
+				failedCount++
+				results = append(results, ImportAliasResult{
+					Address:    address,
+					Recipients: len(cleanGoto),
+					Status:     "error",
+					Message:    "domain alias limit reached",
+				})
+				continue
+			}
+
+			active := req.DefaultActive
+			if item.Active != nil {
+				active = *item.Active
+			}
+
+			now := time.Now()
+			alias := models.Alias{
+				Address:  address,
+				Goto:     strings.Join(cleanGoto, ","),
+				Domain:   domain,
+				Active:   active,
+				Created:  now,
+				Modified: now,
+			}
+
+			if err := db.DB.Create(&alias).Error; err != nil {
+				failedCount++
+				results = append(results, ImportAliasResult{
+					Address:    address,
+					Recipients: len(cleanGoto),
+					Status:     "error",
+					Message:    err.Error(),
+				})
+				continue
+			}
+
+			domainAliasCount[domain]++
+			createdCount++
+			results = append(results, ImportAliasResult{
+				Address:    address,
+				Recipients: len(cleanGoto),
+				Status:     "created",
+			})
+		}
+
+		auditTarget := defaultDomain
+		if auditTarget == "" {
+			auditTarget = "multiple"
+		}
+		audit.Log(db.DB, claims.Username, auditTarget, "batch import aliases",
+			fmt.Sprintf("created=%d, updated=%d, skipped=%d, failed=%d", createdCount, updatedCount, skippedCount, failedCount))
+
+		return c.JSON(http.StatusOK, map[string]interface{}{
+			"created": createdCount,
+			"updated": updatedCount,
+			"skipped": skippedCount,
+			"failed":  failedCount,
+			"results": results,
+		})
 	})
 
 	// --- Алиасы доменов ---

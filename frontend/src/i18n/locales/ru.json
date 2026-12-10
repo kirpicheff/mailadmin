@@ -128,6 +128,7 @@
       "create_alias": "Создать алиас",
       "mass_create": "Массовое создание",
       "import_csv": "Импорт CSV",
+      "import_aliases": "Импорт рассылок",
       "download_csv": "Скачать CSV",
       "sieve_filters": "Фильтры Sieve",
       "global_filters": "Глобальные фильтры"
@@ -189,6 +190,29 @@
       "gen_pass": "Пароль",
       "download_report": "Скачать отчёт CSV",
       "done_button": "Готово"
+    },
+    "import_aliases_modal": {
+      "title": "Импорт рассылок из CSV",
+      "subtitle": "Загрузка групп рассылки (домен по умолчанию: {domain})",
+      "source_label": "Данные (файл CSV из Mail.ru или вставка текста)",
+      "paste_hint": "Загрузите .csv файл или вставьте строки.\nПример (Mail.ru): group_name:,group_title:,user_email:",
+      "col_group": "Рассылка (группа)",
+      "col_title": "Название (предпросмотр)",
+      "col_recipient": "Получатель",
+      "default_domain": "Домен по умолчанию",
+      "existing_mode": "Если рассылка уже есть",
+      "mode_skip": "Пропустить",
+      "mode_merge": "Объединить получателей",
+      "mode_replace": "Перезаписать список",
+      "preview_title": "Группы к импорту",
+      "total_recipients": "Получателей",
+      "preview_recipients": "Получатели",
+      "show_list": "Показать",
+      "hide_list": "Скрыть",
+      "err_address": "Неверный адрес",
+      "err_no_recipients": "Нет валидных получателей",
+      "warn_skipped_rcpts": "Пропущено {count} неверн.",
+      "run_button": "Импортировать рассылки ({count})"
     },
     "table": {
       "address_type": "Адрес / Тип",

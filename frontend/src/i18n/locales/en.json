@@ -127,6 +127,7 @@
       "create_alias": "Create Alias",
       "mass_create": "Mass Create",
       "import_csv": "Import CSV",
+      "import_aliases": "Import Mailing Lists",
       "download_csv": "Download CSV",
       "sieve_filters": "Sieve Filters",
       "global_filters": "Global Filters"
@@ -188,6 +189,29 @@
       "gen_pass": "Password",
       "download_report": "Download CSV Report",
       "done_button": "Done"
+    },
+    "import_aliases_modal": {
+      "title": "Import Mailing Lists from CSV",
+      "subtitle": "Batch alias import (default domain: {domain})",
+      "source_label": "Data (Mail.ru CSV file or pasted text)",
+      "paste_hint": "Upload a .csv file or paste rows.\nExample (Mail.ru): group_name:,group_title:,user_email:",
+      "col_group": "Mailing List (Group)",
+      "col_title": "Title (preview only)",
+      "col_recipient": "Recipient",
+      "default_domain": "Default Domain",
+      "existing_mode": "If alias already exists",
+      "mode_skip": "Skip",
+      "mode_merge": "Merge recipients",
+      "mode_replace": "Replace list",
+      "preview_title": "Grouped Mailing Lists",
+      "total_recipients": "Recipients",
+      "preview_recipients": "Recipients",
+      "show_list": "Show",
+      "hide_list": "Hide",
+      "err_address": "Invalid address",
+      "err_no_recipients": "No valid recipients",
+      "warn_skipped_rcpts": "Skipped {count} invalid",
+      "run_button": "Import Mailing Lists ({count})"
     },
     "table": {
       "address_type": "Address / Type",
