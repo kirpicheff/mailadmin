@@ -15,6 +15,7 @@ import (
 func RegisterVacationHandlers(g *echo.Group, secret string) {
 	vac := g.Group("/mailboxes/:username/vacation")
 	vac.Use(auth.JWTMiddleware(secret))
+	vac.Use(auth.RequireScope("all"))
 
 	// Получение настроек автоответчика
 	vac.GET("", func(c echo.Context) error {

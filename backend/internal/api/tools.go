@@ -20,6 +20,7 @@ import (
 func RegisterToolsHandlers(g *echo.Group, secret string) {
 	tools := g.Group("/tools")
 	tools.Use(auth.JWTMiddleware(secret))
+	tools.Use(auth.RequireScope("all"))
 
 	// Проверка MX записи для домена
 	tools.GET("/check-mx/:domain", func(c echo.Context) error {

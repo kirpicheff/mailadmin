@@ -130,6 +130,7 @@ func resolveSievePath(username string, cfg *config.Config) (string, error) {
 
 func RegisterSieveHandlers(g *echo.Group, secret string, cfg *config.Config) {
 	g.Use(auth.JWTMiddleware(secret))
+	g.Use(auth.RequireScope("all"))
 
 	// Получить правила Sieve для ящика или GLOBAL
 	g.GET("/:username", func(c echo.Context) error {

@@ -18,6 +18,7 @@ import (
 
 func RegisterDomainHandlers(g *echo.Group, secret string) {
 	g.Use(auth.JWTMiddleware(secret))
+	g.Use(auth.RequireScope("domains"))
 
 	g.GET("", func(c echo.Context) error {
 		var domains []models.Domain

@@ -198,9 +198,11 @@
                 </code>
               </td>
               <td class="px-6 py-4">
-                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-purple-100 text-purple-700 dark:bg-purple-900/40 dark:text-purple-300 border border-purple-200 dark:border-purple-800">
-                  {{ token.scope }}
-                </span>
+                <div class="flex flex-wrap gap-1">
+                  <span v-for="sc in formatTokenScopes(token.scope)" :key="sc" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-purple-100 text-purple-700 dark:bg-purple-900/40 dark:text-purple-300 border border-purple-200 dark:border-purple-800">
+                    {{ sc }}
+                  </span>
+                </div>
               </td>
               <td class="px-6 py-4 text-xs text-slate-500">
                 {{ new Date(token.created_at).toLocaleString() }}
@@ -383,14 +385,31 @@
                 class="w-full px-4 py-3 rounded-2xl border-0 bg-slate-100 dark:bg-slate-800/50 dark:text-white focus:ring-2 focus:ring-mail-blue-500 transition-all" />
             </div>
             <div class="relative">
-              <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5 ml-1">Права (Scope)</label>
-              <select v-model="tokenForm.scope" required class="w-full px-4 py-3 rounded-2xl border-0 bg-slate-100 dark:bg-slate-800/50 dark:text-white focus:ring-2 focus:ring-mail-blue-500 transition-all appearance-none cursor-pointer">
-                <option value="mailbox:password">mailbox:password (Только смена пароля ящика)</option>
-                <option value="all">all (Полный доступ, как суперадмин)</option>
-              </select>
+              <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-2 ml-1">Права (Scope)</label>
+              <div class="space-y-2">
+                <label v-for="item in availableScopes" :key="item.value"
+                  :class="[
+                    'flex items-start gap-3 p-3 rounded-2xl border transition-all cursor-pointer',
+                    isScopeSelected(item.value)
+                      ? 'bg-mail-blue-50/80 dark:bg-mail-blue-900/20 border-mail-blue-400 dark:border-mail-blue-600'
+                      : 'bg-slate-100/80 dark:bg-slate-800/50 border-transparent hover:border-slate-300 dark:hover:border-slate-700',
+                    isScopeDisabled(item.value) ? 'opacity-50 cursor-not-allowed' : ''
+                  ]">
+                  <input type="checkbox"
+                    :checked="isScopeSelected(item.value)"
+                    :disabled="isScopeDisabled(item.value)"
+                    @change="toggleScope(item.value)"
+                    class="mt-0.5 rounded text-mail-blue-600 focus:ring-mail-blue-500" />
+                  <div class="text-xs leading-snug">
+                    <div class="font-mono font-bold text-slate-900 dark:text-white">{{ item.value }}</div>
+                    <div class="text-slate-500 dark:text-slate-400 mt-0.5">{{ item.label }}</div>
+                  </div>
+                </label>
+              </div>
             </div>
           </div>
-          <button type="submit" class="w-full py-3.5 bg-mail-blue-600 hover:bg-mail-blue-700 text-white rounded-2xl font-bold transition-all transform hover:scale-[1.02] active:scale-[0.98] shadow-lg shadow-mail-blue-500/25">
+          <button type="submit" :disabled="!tokenForm.scopes || tokenForm.scopes.length === 0"
+            class="w-full py-3.5 bg-mail-blue-600 hover:bg-mail-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-2xl font-bold transition-all transform hover:scale-[1.02] active:scale-[0.98] shadow-lg shadow-mail-blue-500/25">
             Сгенерировать токен
           </button>
         </form>
@@ -429,10 +448,46 @@ const form = reactive({
   receive_passwords: true
 })
 
+const availableScopes = [
+  { value: 'mailbox:password', label: 'Только смена пароля почтового ящика (например, для SnappyMail)' },
+  { value: 'mailboxes', label: 'Управление почтовыми ящиками (просмотр, создание, изменение, удаление, смена пароля)' },
+  { value: 'aliases', label: 'Управление алиасами и алиасами доменов' },
+  { value: 'domains', label: 'Управление доменами и DNS-проверкой' },
+  { value: 'all', label: 'Полный доступ (как суперадмин)' }
+]
+
 const tokenForm = reactive({
   description: '',
-  scope: 'mailbox:password'
+  scopes: ['mailbox:password']
 })
+
+const formatTokenScopes = (scopeStr) => {
+  if (!scopeStr || typeof scopeStr !== 'string') return []
+  return scopeStr.split(',').map(s => s.trim()).filter(Boolean)
+}
+
+const isScopeSelected = (val) => {
+  return Array.isArray(tokenForm.scopes) && tokenForm.scopes.includes(val)
+}
+
+const isScopeDisabled = (val) => {
+  return val !== 'all' && isScopeSelected('all')
+}
+
+const toggleScope = (val) => {
+  if (!Array.isArray(tokenForm.scopes)) {
+    tokenForm.scopes = []
+  }
+  if (val === 'all') {
+    tokenForm.scopes = isScopeSelected('all') ? [] : ['all']
+    return
+  }
+  if (isScopeSelected(val)) {
+    tokenForm.scopes = tokenForm.scopes.filter(s => s !== val)
+  } else {
+    tokenForm.scopes = [...tokenForm.scopes.filter(s => s !== 'all'), val]
+  }
+}
 
 const fetchAdmins = async () => {
   const { data } = await api.get('/admins')
@@ -604,7 +659,7 @@ const fetchAPITokens = async () => {
 
 const openCreateTokenModal = () => {
   tokenForm.description = ''
-  tokenForm.scope = 'mailbox:password'
+  tokenForm.scopes = ['mailbox:password']
   generatedToken.value = ''
   showTokenModal.value = true
 }
@@ -619,8 +674,17 @@ const copyToken = async (text) => {
 }
 
 const createAPIToken = async () => {
+  if (!tokenForm.scopes || tokenForm.scopes.length === 0) {
+    alert('Выберите хотя бы одно право (scope)')
+    return
+  }
   try {
-    const { data } = await api.post('/system/api-tokens', tokenForm)
+    const payload = {
+      description: tokenForm.description,
+      scopes: tokenForm.scopes,
+      scope: tokenForm.scopes.join(',')
+    }
+    const { data } = await api.post('/system/api-tokens', payload)
     generatedToken.value = data.token
     fetchAPITokens()
   } catch (err) {

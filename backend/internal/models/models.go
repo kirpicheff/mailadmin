@@ -199,7 +199,7 @@ type APIToken struct {
 	ID          uint       `gorm:"primaryKey;autoIncrement;column:id" json:"id"`
 	Token       string     `gorm:"column:token;size:255;uniqueIndex" json:"token"`
 	Description string     `gorm:"column:description;size:255" json:"description"`
-	Scope       string     `gorm:"column:scope;size:255" json:"scope"` // "mailbox:password" или "all"
+	Scope       string     `gorm:"column:scope;size:255" json:"scope"` // Список scope через запятую (например: "mailboxes,aliases") или "all"
 	CreatedAt   time.Time  `gorm:"column:created_at;autoCreateTime" json:"created_at"`
 	ExpiresAt   *time.Time `gorm:"column:expires_at" json:"expires_at"` // null означает, что бессрочный
 	Active      bool       `gorm:"column:active;not null;default:1" json:"active"`

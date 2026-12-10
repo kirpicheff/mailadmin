@@ -393,3 +393,34 @@
 - `GET /api/sieve/:username` — Получение правил (в т.ч. `GLOBAL` для суперадмина).
 - `POST /api/sieve/:username` — Сохранение правил (JSON).
 - `POST /api/sieve/:username/import` — Импорт сырого `.sieve` файла с сервера в веб-интерфейс.
+
+---
+
+## 10. API-токены (`/api/system/api-tokens`)
+*Управление токенами доступно только для SuperAdmin (или API-токена со scope `all`).*
+
+API-токены передаются в заголовке `Authorization: Bearer ma_tk_...`.
+
+### Эндпоинты
+- `GET /api/system/api-tokens` — Список всех токенов (значения токенов маскируются).
+- `POST /api/system/api-tokens` — Создание нового токена. Полный токен возвращается один раз в ответе.
+  - Тело запроса:
+    ```json
+    {
+      "description": "Интеграция 1С",
+      "scopes": ["mailboxes", "aliases"]
+    }
+    ```
+    *(Также поддерживается строковый формат `"scope": "mailboxes,aliases"` для обратной совместимости.)*
+- `DELETE /api/system/api-tokens/:id` — Удаление токена.
+
+### Доступные права (`scope`)
+Одному токену можно назначить несколько `scope` (в БД хранятся через запятую).
+
+| Scope | Описание | Доступные эндпоинты |
+|---|---|---|
+| `mailbox:password` | Только смена пароля ящика (например, для SnappyMail) | `PATCH /api/mailboxes/:username/password` |
+| `mailboxes` | Полное управление почтовыми ящиками (чтение, создание, изменение, удаление, пакетные операции, смена пароля) | `/api/mailboxes/*` (кроме `/vacation`) |
+| `aliases` | Полное управление алиасами и алиасами доменов | `/api/aliases/*`, `/api/aliases/domain-aliases/*` |
+| `domains` | Полное управление доменами и DNS-проверкой | `/api/domains/*` |
+| `all` | Полный доступ (эквивалентен SuperAdmin) | Все эндпоинты API |

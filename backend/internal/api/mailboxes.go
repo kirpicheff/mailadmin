@@ -25,8 +25,11 @@ func RegisterMailboxHandlers(g *echo.Group, secret string) {
 	mailboxes := g.Group("/mailboxes")
 	mailboxes.Use(auth.JWTMiddleware(secret))
 
+	// Группа маршрутов управления ящиками (для API-токенов требуется scope "mailboxes" или "all")
+	mailboxesManage := mailboxes.Group("", auth.RequireScope("mailboxes"))
+
 	// Список ящиков (с фильтром по домену)
-	mailboxes.GET("", func(c echo.Context) error {
+	mailboxesManage.GET("", func(c echo.Context) error {
 		domain := c.QueryParam("domain")
 		search := c.QueryParam("search")
 		page, _ := strconv.Atoi(c.QueryParam("page"))
@@ -97,7 +100,7 @@ func RegisterMailboxHandlers(g *echo.Group, secret string) {
 	})
 
 	// Создание ящика
-	mailboxes.POST("", func(c echo.Context) error {
+	mailboxesManage.POST("", func(c echo.Context) error {
 		type CreateRequest struct {
 			Username   string `json:"username" validate:"required,email"`
 			Password   string `json:"password" validate:"required,min=8"`
@@ -282,7 +285,7 @@ func RegisterMailboxHandlers(g *echo.Group, secret string) {
 	})
 
 	// Обновление ящика
-	mailboxes.PUT("/:username", func(c echo.Context) error {
+	mailboxesManage.PUT("/:username", func(c echo.Context) error {
 		username := c.Param("username")
 		var existing models.Mailbox
 		if err := db.DB.Where("username = ?", username).First(&existing).Error; err != nil {
@@ -388,7 +391,7 @@ func RegisterMailboxHandlers(g *echo.Group, secret string) {
 	})
 
 	// Удаление ящика
-	mailboxes.DELETE("/:username", func(c echo.Context) error {
+	mailboxesManage.DELETE("/:username", func(c echo.Context) error {
 		username := c.Param("username")
 		// Получаем домен для лога перед удалением
 		var box models.Mailbox
@@ -428,7 +431,7 @@ func RegisterMailboxHandlers(g *echo.Group, secret string) {
 	})
 
 	// Массовое создание ящиков
-	mailboxes.POST("/batch/create", func(c echo.Context) error {
+	mailboxesManage.POST("/batch/create", func(c echo.Context) error {
 		type BatchCreateRequest struct {
 			Domain   string   `json:"domain" validate:"required,fqdn"`
 			Prefixes []string `json:"prefixes" validate:"required,min=1"`
@@ -494,7 +497,7 @@ func RegisterMailboxHandlers(g *echo.Group, secret string) {
 	})
 
 	// Импорт ящиков (из CSV/Excel с индивидуальными именами, паролями и квотами)
-	mailboxes.POST("/batch/import", func(c echo.Context) error {
+	mailboxesManage.POST("/batch/import", func(c echo.Context) error {
 		type ImportMailboxItem struct {
 			Email    string `json:"email"`
 			Name     string `json:"name"`
@@ -805,7 +808,7 @@ func RegisterMailboxHandlers(g *echo.Group, secret string) {
 	})
 
 	// Массовое удаление ящиков
-	mailboxes.POST("/batch/delete", func(c echo.Context) error {
+	mailboxesManage.POST("/batch/delete", func(c echo.Context) error {
 		type BatchRequest struct {
 			Usernames []string `json:"usernames" validate:"required,min=1"`
 		}
@@ -837,7 +840,7 @@ func RegisterMailboxHandlers(g *echo.Group, secret string) {
 	})
 
 	// Массовое изменение статуса
-	mailboxes.POST("/batch/status", func(c echo.Context) error {
+	mailboxesManage.POST("/batch/status", func(c echo.Context) error {
 		type BatchStatusRequest struct {
 			Usernames []string `json:"usernames" validate:"required,min=1"`
 			Active    bool     `json:"active"`
@@ -880,17 +883,9 @@ func RegisterMailboxHandlers(g *echo.Group, secret string) {
 
 		claims := c.Get("user").(*auth.Claims)
 
-		// Проверяем права: либо это суперадмин, либо это токен с нужным scope
+		// Проверяем права: для API-токенов scope уже проверен в middleware RequireScope
 		hasAccess := claims.SuperAdmin
-		if claims.IsAPIToken {
-			hasAccess = false
-			for _, scope := range claims.APIScopes {
-				if scope == "mailbox:password" || scope == "all" {
-					hasAccess = true
-					break
-				}
-			}
-		} else if !claims.SuperAdmin {
+		if !claims.IsAPIToken && !claims.SuperAdmin {
 			// Для доменных админов проверяем доступ к домену ящика
 			var box models.Mailbox
 			if err := db.DB.Select("domain").Where("username = ?", username).First(&box).Error; err == nil {
@@ -921,7 +916,7 @@ func RegisterMailboxHandlers(g *echo.Group, secret string) {
 
 		audit.Log(db.DB, claims.Username, existing.Domain, "change mailbox password via patch", username)
 		return c.JSON(http.StatusOK, map[string]string{"message": "password updated"})
-	})
+	}, auth.RequireScope("mailbox:password", "mailboxes"))
 }
 
 // getWebmailURL формирует адрес веб-почты на основе хоста MailAdmin или домена ящика

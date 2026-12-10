@@ -13,6 +13,7 @@ import (
 func RegisterStatsHandlers(g *echo.Group, secret string) {
 	stats := g.Group("/stats")
 	stats.Use(auth.JWTMiddleware(secret))
+	stats.Use(auth.RequireScope("all"))
 
 	stats.GET("/dashboard", func(c echo.Context) error {
 		claims := c.Get("user").(*auth.Claims)

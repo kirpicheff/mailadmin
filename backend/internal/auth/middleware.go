@@ -46,13 +46,33 @@ func JWTMiddleware(secret string) echo.MiddlewareFunc {
 	}
 }
 
-// SuperAdminMiddleware разрешает доступ только суперадминам
+// SuperAdminMiddleware разрешает доступ только суперадминам (и API-токенам со scope "all")
 func SuperAdminMiddleware(next echo.HandlerFunc) echo.HandlerFunc {
 	return func(c echo.Context) error {
-		user := c.Get("user").(*Claims)
-		if !user.SuperAdmin {
+		user, ok := c.Get("user").(*Claims)
+		if !ok || user == nil || !user.SuperAdmin {
 			return c.JSON(http.StatusForbidden, map[string]string{"error": "superadmin privileges required"})
 		}
+		if user.IsAPIToken && !user.HasScope("all") {
+			return c.JSON(http.StatusForbidden, map[string]string{"error": "insufficient api token scope"})
+		}
 		return next(c)
+	}
+}
+
+// RequireScope проверяет, что API-токен обладает хотя бы одним из указанных scope (или "all").
+// Для обычных JWT-пользователей проверка пропускается.
+func RequireScope(scopes ...string) echo.MiddlewareFunc {
+	return func(next echo.HandlerFunc) echo.HandlerFunc {
+		return func(c echo.Context) error {
+			user, ok := c.Get("user").(*Claims)
+			if !ok || user == nil {
+				return c.JSON(http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+			}
+			if user.IsAPIToken && !user.HasScope(scopes...) {
+				return c.JSON(http.StatusForbidden, map[string]string{"error": "insufficient api token scope"})
+			}
+			return next(c)
+		}
 	}
 }

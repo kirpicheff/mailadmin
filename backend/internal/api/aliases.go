@@ -18,6 +18,7 @@ import (
 func RegisterAliasHandlers(g *echo.Group, secret string) {
 	aliasGroup := g.Group("/aliases")
 	aliasGroup.Use(auth.JWTMiddleware(secret))
+	aliasGroup.Use(auth.RequireScope("aliases"))
 
 	// Список алиасов
 	aliasGroup.GET("", func(c echo.Context) error {

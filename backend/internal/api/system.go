@@ -164,6 +164,7 @@ func getFullQueue() []QueueItem {
 func RegisterSystemHandlers(g *echo.Group, secret string) {
 	system := g.Group("/system")
 	system.Use(auth.JWTMiddleware(secret))
+	system.Use(auth.RequireScope("all"))
 
 	// Проверка на суперадмина
 	system.Use(func(next echo.HandlerFunc) echo.HandlerFunc {

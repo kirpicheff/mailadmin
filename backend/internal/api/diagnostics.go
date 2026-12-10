@@ -59,6 +59,7 @@ type RBLResult struct {
 
 func RegisterDiagnosticsHandlers(g *echo.Group, secret string) {
 	g.Use(auth.JWTMiddleware(secret))
+	g.Use(auth.RequireScope("all"))
 
 	g.GET("/:domain", func(c echo.Context) error {
 		domain := c.Param("domain")

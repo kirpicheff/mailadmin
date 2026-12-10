@@ -14,6 +14,7 @@ import (
 func RegisterLogHandlers(g *echo.Group, secret string) {
 	logs := g.Group("/logs")
 	logs.Use(auth.JWTMiddleware(secret))
+	logs.Use(auth.RequireScope("all"))
 
 	logs.GET("", func(c echo.Context) error {
 		page, _ := strconv.Atoi(c.QueryParam("page"))

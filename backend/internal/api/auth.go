@@ -327,5 +327,5 @@ func RegisterAuthHandlers(e *echo.Group, cfg *config.Config) {
 		}
 
 		return c.JSON(http.StatusOK, map[string]string{"message": "password changed successfully"})
-	}, auth.JWTMiddleware(cfg.JWTSecret))
+	}, auth.JWTMiddleware(cfg.JWTSecret), auth.RequireScope("all"))
 }

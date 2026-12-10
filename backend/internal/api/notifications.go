@@ -14,6 +14,7 @@ import (
 func RegisterNotificationHandlers(g *echo.Group, secret string) {
 	notifications := g.Group("/system/notifications")
 	notifications.Use(auth.JWTMiddleware(secret))
+	notifications.Use(auth.RequireScope("all"))
 
 	// Проверка на суперадмина
 	notifications.Use(func(next echo.HandlerFunc) echo.HandlerFunc {

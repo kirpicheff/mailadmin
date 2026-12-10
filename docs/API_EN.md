@@ -374,3 +374,34 @@ Summary statistics for the dashboard (number of domains, mailboxes, quota used, 
 - `GET /api/sieve/:username` — Retrieve rules (including `GLOBAL` for superadmin).
 - `POST /api/sieve/:username` — Save rules (JSON).
 - `POST /api/sieve/:username/import` — Import raw `.sieve` file from server to web interface.
+
+---
+
+## 10. API Tokens (`/api/system/api-tokens`)
+*Token management is available only to SuperAdmin (or an API token with scope `all`).*
+
+API tokens are passed in the header `Authorization: Bearer ma_tk_...`.
+
+### Endpoints
+- `GET /api/system/api-tokens` — List all tokens (token values are masked).
+- `POST /api/system/api-tokens` — Create a new token. The full token is returned once in the response.
+  - Request body:
+    ```json
+    {
+      "description": "External Integration",
+      "scopes": ["mailboxes", "aliases"]
+    }
+    ```
+    *(Comma-separated string `"scope": "mailboxes,aliases"` is also supported for backward compatibility.)*
+- `DELETE /api/system/api-tokens/:id` — Delete a token.
+
+### Available Scopes
+Multiple scopes can be assigned to a single token (stored as a comma-separated string).
+
+| Scope | Description | Allowed Endpoints |
+|---|---|---|
+| `mailbox:password` | Change mailbox password only (e.g. SnappyMail plugin) | `PATCH /api/mailboxes/:username/password` |
+| `mailboxes` | Full mailbox management (list, create, update, delete, batch, password change) | `/api/mailboxes/*` (except `/vacation`) |
+| `aliases` | Full alias and domain alias management | `/api/aliases/*`, `/api/aliases/domain-aliases/*` |
+| `domains` | Full domain and DNS check management | `/api/domains/*` |
+| `all` | Full access (equivalent to SuperAdmin) | All API endpoints |

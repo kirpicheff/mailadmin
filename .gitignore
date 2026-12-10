@@ -39,3 +39,6 @@ frontend/stats.html
 # Database
 *.db
 *.sqlite
+
+# Планы разработки
+*_PLAN.md

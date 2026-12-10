@@ -16,6 +16,28 @@ type Claims struct {
 	jwt.RegisteredClaims
 }
 
+// HasScope проверяет наличие хотя бы одного из требуемых scope у API-токена.
+// Для обычных JWT-пользователей всегда возвращает true (их права проверяются через SuperAdmin / hasDomainAccess).
+func (c *Claims) HasScope(required ...string) bool {
+	if c == nil {
+		return false
+	}
+	if !c.IsAPIToken {
+		return true
+	}
+	for _, s := range c.APIScopes {
+		if s == "all" {
+			return true
+		}
+		for _, req := range required {
+			if s == req {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // GenerateAccessToken создает токен доступа (60 минут)
 func GenerateAccessToken(username string, isSuper bool, mustChange bool, secret string) (string, error) {
 	claims := &Claims{
