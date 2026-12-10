@@ -1,8 +1,8 @@
 <template>
   <div class="fixed inset-0 bg-slate-950/60 backdrop-blur-md flex items-center justify-center p-4 z-[100]">
-    <div class="bg-white dark:bg-slate-900 rounded-[32px] w-full max-w-xl shadow-2xl border border-white/10 dark:border-slate-800/50 animate-in zoom-in duration-300 overflow-hidden">
+    <div class="bg-white dark:bg-slate-900 rounded-[32px] w-full max-w-2xl shadow-2xl border border-white/10 dark:border-slate-800/50 animate-in zoom-in duration-300 overflow-hidden flex flex-col max-h-[92vh]">
       <!-- Header -->
-      <div class="px-8 py-6 flex justify-between items-center bg-slate-50/50 dark:bg-slate-800/30 border-b border-slate-100 dark:border-slate-800/50">
+      <div class="px-8 py-6 flex justify-between items-center bg-slate-50/50 dark:bg-slate-800/30 border-b border-slate-100 dark:border-slate-800/50 shrink-0">
         <div class="flex items-center gap-3">
           <div class="w-11 h-11 rounded-2xl bg-indigo-600 text-white flex items-center justify-center shadow-lg shadow-indigo-500/20">
             <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" /></svg>
@@ -19,7 +19,7 @@
         </button>
       </div>
 
-      <form @submit.prevent="save" class="p-8 space-y-6">
+      <form @submit.prevent="save" class="p-8 space-y-6 overflow-y-auto flex-1">
         <!-- Режим: Обычный / Доменный -->
         <div v-if="!isEdit" class="flex p-1 bg-slate-100 dark:bg-slate-800 rounded-2xl">
           <button type="button" @click="isDomainAlias = false" :class="!isDomainAlias ? 'bg-white dark:bg-slate-700 shadow-sm text-indigo-600' : 'text-slate-500'" class="flex-1 py-2 text-xs font-black uppercase tracking-widest rounded-xl transition-all">{{ t('alias_form.mode_regular') }}</button>
@@ -83,11 +83,99 @@
         </div>
 
         <!-- Получатели -->
-        <div v-if="!isDomainAlias" class="relative">
-          <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5 ml-1">{{ t('alias_form.goto_label') }}</label>
-          <textarea v-model="form.goto" :disabled="allMailboxes" :required="!allMailboxes" :placeholder="t('alias_form.goto_placeholder')" rows="4"
-            class="w-full px-5 py-4 rounded-2xl border-2 border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:border-indigo-500 transition-all outline-none font-bold resize-none leading-relaxed disabled:opacity-50 disabled:bg-slate-50 dark:disabled:bg-slate-900/50"></textarea>
-          <p class="text-[9px] text-slate-400 mt-2 ml-1 font-bold tracking-tight uppercase opacity-70">{{ t('alias_form.goto_hint') }}</p>
+        <div v-if="!isDomainAlias" class="relative space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2 ml-1">
+              <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400">{{ t('alias_form.goto_label') }}</label>
+              <span v-if="!allMailboxes" class="px-2 py-0.5 rounded-full bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 text-[10px] font-black">
+                {{ recipientsList.length }}
+              </span>
+            </div>
+            <div v-if="!allMailboxes" class="flex p-0.5 bg-slate-100 dark:bg-slate-800 rounded-xl">
+              <button
+                type="button"
+                @click="switchGotoMode('list')"
+                :class="gotoMode === 'list' ? 'bg-white dark:bg-slate-700 shadow-sm text-indigo-600 dark:text-indigo-400' : 'text-slate-500'"
+                class="px-3 py-1 text-[10px] font-black uppercase tracking-widest rounded-lg transition-all"
+              >
+                {{ t('alias_form.mode_list') }}
+              </button>
+              <button
+                type="button"
+                @click="switchGotoMode('text')"
+                :class="gotoMode === 'text' ? 'bg-white dark:bg-slate-700 shadow-sm text-indigo-600 dark:text-indigo-400' : 'text-slate-500'"
+                class="px-3 py-1 text-[10px] font-black uppercase tracking-widest rounded-lg transition-all"
+              >
+                {{ t('alias_form.mode_text') }}
+              </button>
+            </div>
+          </div>
+
+          <!-- Режим списка -->
+          <div v-if="!allMailboxes && gotoMode === 'list'" class="space-y-3">
+            <!-- Добавление нового получателя -->
+            <div class="flex gap-2">
+              <input
+                v-model="newRecipient"
+                type="text"
+                :placeholder="t('alias_form.add_recipient_placeholder')"
+                @keydown.enter.prevent="addRecipients"
+                class="flex-1 px-4 py-2.5 rounded-2xl border-2 border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30 text-slate-900 dark:text-white focus:border-indigo-500 transition-all outline-none text-xs font-bold"
+              />
+              <button
+                type="button"
+                @click="addRecipients"
+                class="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all active:scale-95 shrink-0"
+              >
+                {{ t('alias_form.add_recipient_btn') }}
+              </button>
+            </div>
+
+            <!-- Поиск по получателям (при > 5) -->
+            <div v-if="recipientsList.length > 5" class="relative">
+              <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
+              </div>
+              <input
+                v-model="recipientFilter"
+                type="text"
+                :placeholder="t('alias_form.search_recipients_placeholder')"
+                class="w-full pl-10 pr-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:border-indigo-500 transition-all outline-none text-xs font-bold"
+              />
+            </div>
+
+            <!-- Список получателей со скроллом -->
+            <div class="border-2 border-slate-100 dark:border-slate-800 rounded-2xl bg-slate-50/40 dark:bg-slate-800/20 max-h-56 overflow-y-auto p-2 space-y-1">
+              <div
+                v-for="addr in filteredRecipients"
+                :key="addr"
+                class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 hover:border-indigo-200 dark:hover:border-indigo-500/30 transition-colors"
+              >
+                <span class="text-xs font-bold text-slate-700 dark:text-slate-200 truncate font-mono" :title="addr">{{ addr }}</span>
+                <button
+                  type="button"
+                  @click="removeRecipient(addr)"
+                  class="p-1 text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-500/10 rounded-lg transition-colors shrink-0"
+                  :title="t('common.delete')"
+                >
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12" /></svg>
+                </button>
+              </div>
+              <div v-if="recipientsList.length === 0" class="py-6 text-center text-xs text-slate-400 font-bold italic">
+                {{ t('alias_form.empty_recipients') }}
+              </div>
+              <div v-else-if="filteredRecipients.length === 0" class="py-6 text-center text-xs text-slate-400 font-bold italic">
+                {{ t('alias_form.no_matching_recipients') }}
+              </div>
+            </div>
+          </div>
+
+          <!-- Режим текста / глобальный алиас -->
+          <div v-else>
+            <textarea v-model="form.goto" :disabled="allMailboxes" :required="!allMailboxes" :placeholder="t('alias_form.goto_placeholder')" rows="6"
+              class="w-full px-5 py-4 rounded-2xl border-2 border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:border-indigo-500 transition-all outline-none font-bold resize-y leading-relaxed disabled:opacity-50 disabled:bg-slate-50 dark:disabled:bg-slate-900/50 font-mono text-xs"></textarea>
+            <p class="text-[9px] text-slate-400 mt-2 ml-1 font-bold tracking-tight uppercase opacity-70">{{ t('alias_form.goto_hint') }}</p>
+          </div>
         </div>
 
         <!-- Статус -->
@@ -220,6 +308,59 @@ const domains = ref([])
 const allMailboxes = ref(false)
 const prevGoto = ref('')
 const showInstructions = ref(false)
+const gotoMode = ref('list') // 'list' | 'text'
+const recipientsList = ref([])
+const newRecipient = ref('')
+const recipientFilter = ref('')
+
+// Разбор строки получателей в уникальный список
+const parseRecipients = (raw) => {
+  if (!raw || raw === '[ALL_MAILBOXES]') return []
+  const seen = new Set()
+  const res = []
+  for (const part of String(raw).split(/[\n,;\s]+/)) {
+    const clean = part.trim().toLowerCase()
+    if (clean && !seen.has(clean)) {
+      seen.add(clean)
+      res.push(clean)
+    }
+  }
+  return res
+}
+
+const filteredRecipients = computed(() => {
+  const q = (recipientFilter.value || '').trim().toLowerCase()
+  if (!q) return recipientsList.value
+  return recipientsList.value.filter(addr => addr.toLowerCase().includes(q))
+})
+
+const switchGotoMode = (mode) => {
+  if (mode === gotoMode.value) return
+  if (mode === 'text') {
+    if (newRecipient.value.trim()) addRecipients()
+    form.goto = recipientsList.value.join('\n')
+  } else {
+    recipientsList.value = parseRecipients(form.goto)
+  }
+  gotoMode.value = mode
+}
+
+const addRecipients = () => {
+  const toAdd = parseRecipients(newRecipient.value)
+  if (toAdd.length === 0) return
+  const existing = new Set(recipientsList.value.map(r => r.toLowerCase()))
+  for (const addr of toAdd) {
+    if (!existing.has(addr)) {
+      existing.add(addr)
+      recipientsList.value.push(addr)
+    }
+  }
+  newRecipient.value = ''
+}
+
+const removeRecipient = (addr) => {
+  recipientsList.value = recipientsList.value.filter(r => r !== addr)
+}
 
 const form = reactive({
   address: '',
@@ -272,7 +413,9 @@ onMounted(async () => {
         allMailboxes.value = true
         form.goto = '[ALL_MAILBOXES]'
       } else {
-        form.goto = props.item.goto.split(',').map(s => s.trim()).join('\n')
+        recipientsList.value = parseRecipients(props.item.goto)
+        form.goto = recipientsList.value.join('\n')
+        gotoMode.value = 'list'
       }
     }
   } else {
@@ -283,10 +426,12 @@ onMounted(async () => {
 const toggleAllMailboxes = () => {
   allMailboxes.value = !allMailboxes.value
   if (allMailboxes.value) {
-    prevGoto.value = form.goto
+    prevGoto.value = gotoMode.value === 'list' ? recipientsList.value.join('\n') : form.goto
     form.goto = '[ALL_MAILBOXES]'
   } else {
-    form.goto = prevGoto.value === '[ALL_MAILBOXES]' ? '' : prevGoto.value
+    const restored = prevGoto.value === '[ALL_MAILBOXES]' ? '' : prevGoto.value
+    form.goto = restored
+    recipientsList.value = parseRecipients(restored)
   }
 }
 
@@ -317,7 +462,16 @@ const save = async () => {
       if (allMailboxes.value) {
         form.goto = '[ALL_MAILBOXES]'
       } else {
-        form.goto = form.goto.split(/[\n,;]+/).map(s => s.trim()).filter(s => s).join(',')
+        if (gotoMode.value === 'list') {
+          if (newRecipient.value.trim()) addRecipients()
+          form.goto = recipientsList.value.join(',')
+        } else {
+          form.goto = parseRecipients(form.goto).join(',')
+        }
+        if (!form.goto) {
+          alert(t('alias_form.empty_recipients'))
+          return
+        }
       }
       
       if (isEdit.value) {

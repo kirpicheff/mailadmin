@@ -246,6 +246,8 @@
       "alias": "Forwarding / Alias"
     },
     "all_mailboxes_display": "[All server users]",
+    "alias_more": "more ({total} total)",
+    "alias_collapse": "Collapse ({total})",
     "errors": {
       "status_change": "Error changing status",
       "delete": "Error deleting"
@@ -283,6 +285,13 @@
     "goto_label": "Forward to (one or more addresses)",
     "goto_placeholder": "user1{'@'}example.com\nuser2{'@'}other.com",
     "goto_hint": "You can paste a comma-separated list or one address per line",
+    "mode_list": "List",
+    "mode_text": "Text",
+    "add_recipient_placeholder": "Add email (comma-separated allowed)...",
+    "add_recipient_btn": "Add",
+    "search_recipients_placeholder": "Search recipients...",
+    "empty_recipients": "Add at least one recipient",
+    "no_matching_recipients": "No matching recipients",
     "all_mailboxes_label": "Server-wide mailing list (all domains)",
     "all_mailboxes_hint": "The email will be delivered to all active mailboxes on the server",
     "all_mailboxes_instructions_btn": "Postfix configuration guide",

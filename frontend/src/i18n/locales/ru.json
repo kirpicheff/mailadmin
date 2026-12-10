@@ -247,6 +247,8 @@
       "alias": "Пересылка / Алиас"
     },
     "all_mailboxes_display": "[Все пользователи сервера]",
+    "alias_more": "ещё (всего {total})",
+    "alias_collapse": "Свернуть ({total})",
     "errors": {
       "status_change": "Ошибка при смене статуса",
       "delete": "Ошибка при удалении"
@@ -284,6 +286,13 @@
     "goto_label": "Куда пересылать (один или несколько адресов)",
     "goto_placeholder": "user1{'@'}example.com\nuser2{'@'}other.com",
     "goto_hint": "Можно вставить список через запятую или с новой строки",
+    "mode_list": "Список",
+    "mode_text": "Текст",
+    "add_recipient_placeholder": "Добавить email (можно несколько через запятую)...",
+    "add_recipient_btn": "Добавить",
+    "search_recipients_placeholder": "Поиск среди получателей...",
+    "empty_recipients": "Добавьте хотя бы одного получателя",
+    "no_matching_recipients": "Совпадений не найдено",
     "all_mailboxes_label": "Рассылка на весь сервер (все домены)",
     "all_mailboxes_hint": "Письмо будет доставлено всем активным пользователям на сервере",
     "all_mailboxes_instructions_btn": "Инструкция по настройке Postfix",

@@ -166,8 +166,44 @@
                       </span>
                     </template>
                     <template v-else>
-                      <div v-for="addr in item.goto_list" :key="addr" class="text-xs text-slate-600 dark:text-slate-400 truncate max-w-xs font-bold">
-                        {{ addr }}
+                      <div v-if="expandedAliases.has(item.id)" class="space-y-1.5 max-w-xs">
+                        <div class="max-h-48 overflow-y-auto pr-2 space-y-1 bg-slate-50/70 dark:bg-slate-800/40 rounded-xl p-2.5 border border-slate-100 dark:border-slate-800">
+                          <div
+                            v-for="addr in getVisibleRecipients(item)"
+                            :key="addr"
+                            :class="isRecipientMatched(addr) ? 'bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300 px-1.5 py-0.5 rounded' : 'text-slate-600 dark:text-slate-400'"
+                            class="text-xs truncate font-bold"
+                            :title="addr"
+                          >
+                            {{ addr }}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          @click="toggleExpandAlias(item.id)"
+                          class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-300 text-[10px] font-black uppercase tracking-wider transition-colors"
+                        >
+                          {{ t('mailboxes.alias_collapse', { total: (item.goto_list || []).length }) }}
+                        </button>
+                      </div>
+                      <div v-else class="flex flex-col gap-1 max-w-xs">
+                        <div
+                          v-for="addr in getVisibleRecipients(item)"
+                          :key="addr"
+                          :class="isRecipientMatched(addr) ? 'bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300 px-1.5 py-0.5 rounded w-fit max-w-full' : 'text-slate-600 dark:text-slate-400'"
+                          class="text-xs truncate font-bold"
+                          :title="addr"
+                        >
+                          {{ addr }}
+                        </div>
+                        <button
+                          v-if="(item.goto_list || []).length > 3"
+                          type="button"
+                          @click="toggleExpandAlias(item.id)"
+                          class="mt-0.5 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20 text-[10px] font-black tracking-wide transition-colors w-fit"
+                        >
+                          +{{ item.goto_list.length - 3 }} {{ t('mailboxes.alias_more', { total: item.goto_list.length }) }}
+                        </button>
                       </div>
                     </template>
                   </div>
@@ -365,6 +401,36 @@ const openSieveModal = (target) => {
 }
 
 const selectedItems = ref(new Set())
+const expandedAliases = ref(new Set())
+
+const toggleExpandAlias = (id) => {
+  const next = new Set(expandedAliases.value)
+  if (next.has(id)) next.delete(id)
+  else next.add(id)
+  expandedAliases.value = next
+}
+
+const isRecipientMatched = (addr) => {
+  const q = (searchQuery.value || '').trim().toLowerCase()
+  if (!q || !addr) return false
+  return addr.toLowerCase().includes(q)
+}
+
+const getVisibleRecipients = (item) => {
+  const list = Array.isArray(item.goto_list) ? item.goto_list : []
+  const q = (searchQuery.value || '').trim().toLowerCase()
+  let ordered = list
+  if (q && list.length > 1) {
+    const matched = []
+    const rest = []
+    for (const addr of list) {
+      if (addr && addr.toLowerCase().includes(q)) matched.push(addr)
+      else rest.push(addr)
+    }
+    ordered = [...matched, ...rest]
+  }
+  return expandedAliases.value.has(item.id) ? ordered : ordered.slice(0, 3)
+}
 const isAllSelected = computed(() => {
   if (filteredItems.value.length === 0) return false
   return filteredItems.value.every(i => selectedItems.value.has(i.id))
