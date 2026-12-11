@@ -32,6 +32,32 @@ type TokenResponse struct {
 	} `json:"user"`
 }
 
+// setRefreshTokenCookie устанавливает HttpOnly-куку с Refresh Token
+func setRefreshTokenCookie(c echo.Context, token string, expires time.Time) {
+	cookie := new(http.Cookie)
+	cookie.Name = "refreshToken"
+	cookie.Value = token
+	cookie.Expires = expires
+	cookie.HttpOnly = true
+	cookie.Secure = true                      // Только по HTTPS
+	cookie.SameSite = http.SameSiteStrictMode // Защита от CSRF
+	cookie.Path = "/"                         // Работает как в корне, так и при размещении в подкаталоге
+	c.SetCookie(cookie)
+}
+
+// clearRefreshTokenCookie удаляет куку с Refresh Token (те же флаги, что при установке)
+func clearRefreshTokenCookie(c echo.Context) {
+	cookie := new(http.Cookie)
+	cookie.Name = "refreshToken"
+	cookie.Value = ""
+	cookie.Expires = time.Now().Add(-1 * time.Hour)
+	cookie.HttpOnly = true
+	cookie.Secure = true
+	cookie.SameSite = http.SameSiteStrictMode
+	cookie.Path = "/"
+	c.SetCookie(cookie)
+}
+
 // RegisterAuthHandlers регистрирует маршруты аутентификации
 func RegisterAuthHandlers(e *echo.Group, cfg *config.Config) {
 	// Проверка необходимости первоначальной настройки (пустая таблица admin)
@@ -115,15 +141,7 @@ func RegisterAuthHandlers(e *echo.Group, cfg *config.Config) {
 		}
 		db.DB.Create(&session)
 
-		cookie := new(http.Cookie)
-		cookie.Name = "refreshToken"
-		cookie.Value = refreshToken
-		cookie.Expires = session.ExpiresAt
-		cookie.HttpOnly = true
-		cookie.Secure = true
-		cookie.SameSite = http.SameSiteStrictMode
-		cookie.Path = "/api/auth/refresh"
-		c.SetCookie(cookie)
+		setRefreshTokenCookie(c, refreshToken, session.ExpiresAt)
 
 		resp := TokenResponse{
 			AccessToken: accessToken,
@@ -183,15 +201,7 @@ func RegisterAuthHandlers(e *echo.Group, cfg *config.Config) {
 		db.DB.Create(&session)
 
 		// Установка Refresh Token в HttpOnly cookie
-		cookie := new(http.Cookie)
-		cookie.Name = "refreshToken"
-		cookie.Value = refreshToken
-		cookie.Expires = session.ExpiresAt
-		cookie.HttpOnly = true
-		cookie.Secure = true                      // Только по HTTPS
-		cookie.SameSite = http.SameSiteStrictMode // Защита от CSRF
-		cookie.Path = "/api/auth/refresh"         // Только для эндпоинта обновления
-		c.SetCookie(cookie)
+		setRefreshTokenCookie(c, refreshToken, session.ExpiresAt)
 
 		resp := TokenResponse{
 			AccessToken: accessToken,
@@ -256,15 +266,7 @@ func RegisterAuthHandlers(e *echo.Group, cfg *config.Config) {
 		db.DB.Create(&newSession)
 
 		// Обновляем куку
-		newCookie := new(http.Cookie)
-		newCookie.Name = "refreshToken"
-		newCookie.Value = newRefreshToken
-		newCookie.Expires = newSession.ExpiresAt
-		newCookie.HttpOnly = true
-		newCookie.Secure = true
-		newCookie.SameSite = http.SameSiteStrictMode
-		newCookie.Path = "/api/auth/refresh"
-		c.SetCookie(newCookie)
+		setRefreshTokenCookie(c, newRefreshToken, newSession.ExpiresAt)
 
 		return c.JSON(http.StatusOK, map[string]string{"access_token": newAccessToken})
 	})
@@ -277,15 +279,7 @@ func RegisterAuthHandlers(e *echo.Group, cfg *config.Config) {
 		}
 
 		// Очистка куки (те же флаги, что при установке)
-		cookie := new(http.Cookie)
-		cookie.Name = "refreshToken"
-		cookie.Value = ""
-		cookie.Expires = time.Now().Add(-1 * time.Hour)
-		cookie.HttpOnly = true
-		cookie.Secure = true
-		cookie.SameSite = http.SameSiteStrictMode
-		cookie.Path = "/api/auth/refresh"
-		c.SetCookie(cookie)
+		clearRefreshTokenCookie(c)
 
 		return c.NoContent(http.StatusOK)
 	})

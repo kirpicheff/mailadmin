@@ -33,31 +33,46 @@ instance.interceptors.request.use(config => {
   return config
 })
 
+// Общий промис обновления токена, чтобы параллельные 401 не вызывали повторную ротацию
+let refreshPromise = null
+
+function refreshAccessToken() {
+  if (!refreshPromise) {
+    refreshPromise = axios
+      .post(`${instance.defaults.baseURL}/auth/refresh`, {}, { withCredentials: true })
+      .then(({ data }) => {
+        localStorage.setItem('accessToken', data.access_token)
+        return data.access_token
+      })
+      .finally(() => {
+        refreshPromise = null
+      })
+  }
+  return refreshPromise
+}
+
 // Интерцептор для обработки 401 и обновления токена
 instance.interceptors.response.use(
   response => response,
   async error => {
     const originalRequest = error.config
-    const isLoginRequest = originalRequest.url.includes('/auth/login')
-    const isRefreshRequest = originalRequest.url.includes('/auth/refresh')
+    const requestUrl = originalRequest?.url || ''
+    const isLoginRequest = requestUrl.includes('/auth/login')
+    const isRefreshRequest = requestUrl.includes('/auth/refresh')
 
-    if (error.response?.status === 401 && !originalRequest._retry && !isLoginRequest && !isRefreshRequest) {
+    if (error.response?.status === 401 && originalRequest && !originalRequest._retry && !isLoginRequest && !isRefreshRequest) {
       originalRequest._retry = true
 
       try {
-        const { data } = await axios.post(
-          `${instance.defaults.baseURL}/auth/refresh`,
-          {},
-          { withCredentials: true }
-        )
-
-        localStorage.setItem('accessToken', data.access_token)
-        originalRequest.headers.Authorization = `Bearer ${data.access_token}`
+        const newAccessToken = await refreshAccessToken()
+        originalRequest.headers = originalRequest.headers || {}
+        originalRequest.headers.Authorization = `Bearer ${newAccessToken}`
 
         return instance(originalRequest)
       } catch (refreshError) {
         // Если обновление не удалось - разлогиниваем
         localStorage.removeItem('accessToken')
+        localStorage.removeItem('user')
         window.location.hash = '/login'
         return Promise.reject(refreshError)
       }
