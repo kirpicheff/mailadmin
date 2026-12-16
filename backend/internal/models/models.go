@@ -206,3 +206,16 @@ type APIToken struct {
 }
 
 func (APIToken) TableName() string { return "ma_api_tokens" }
+
+// MailboxAppPassword представляет таблицу ma_mailbox_app_passwords для дополнительных паролей приложений
+type MailboxAppPassword struct {
+	ID        uint      `gorm:"primaryKey;autoIncrement;column:id" json:"id"`
+	Username  string    `gorm:"column:username;size:255;not null;index:idx_ma_app_pass_username" json:"username"`
+	Password  string    `gorm:"column:password;size:255;not null" json:"-"` // Никогда не отдавать хэш пароля через API
+	Label     string    `gorm:"column:label;size:100;not null;default:''" json:"label"`
+	Active    bool      `gorm:"column:active;not null;default:1" json:"active"`
+	CreatedAt time.Time `gorm:"column:created_at;not null;autoCreateTime" json:"created_at"`
+	UpdatedAt time.Time `gorm:"column:updated_at;not null;autoUpdateTime" json:"updated_at"`
+}
+
+func (MailboxAppPassword) TableName() string { return "ma_mailbox_app_passwords" }

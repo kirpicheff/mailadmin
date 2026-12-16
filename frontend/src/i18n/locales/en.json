@@ -130,7 +130,8 @@
       "import_aliases": "Import Mailing Lists",
       "download_csv": "Download CSV",
       "sieve_filters": "Sieve Filters",
-      "global_filters": "Global Filters"
+      "global_filters": "Global Filters",
+      "app_password": "App Password"
     },
     "batch": {
       "selected": "Selected",
@@ -269,6 +270,41 @@
     "quota_hint": "0 = Use domain settings",
     "status_label": "Access Allowed",
     "status_hint": "Enable/disable account"
+  },
+  "app_password": {
+    "title": "App Passwords",
+    "list_title": "Configured App Passwords",
+    "add_section_title": "Add New App Password",
+    "no_label": "No label",
+    "current_status": "Status",
+    "status_not_set": "No app passwords configured",
+    "status_active": "Active",
+    "status_disabled": "Disabled",
+    "label_field": "Label",
+    "label_placeholder": "e.g., 1C, scanner, ERP",
+    "updated_at": "Updated",
+    "password_label": "App Password",
+    "password_placeholder": "Enter or generate a password",
+    "generate_btn": "Generate",
+    "copy_btn": "Copy password",
+    "copy_hint": "The password is stored as a hash and cannot be viewed after saving — copy it before saving.",
+    "active_on_create": "Enable immediately",
+    "toggle_hint": "Enable or disable login with this app password",
+    "add_btn": "Add Password",
+    "close_btn": "Close",
+    "saved_success": "App password added",
+    "enabled_success": "App password enabled",
+    "disabled_success": "App password disabled",
+    "deleted_success": "App password deleted",
+    "delete_confirm": "Delete app password {address}?",
+    "errors": {
+      "load": "Failed to load app passwords list",
+      "empty_password": "Password cannot be empty",
+      "save": "Failed to add app password",
+      "status": "Failed to update app password status",
+      "delete": "Failed to delete app password",
+      "copy": "Failed to copy password to clipboard"
+    }
   },
   "alias_form": {
     "title_edit": "Alias Settings",

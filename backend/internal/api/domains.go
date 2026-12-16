@@ -207,6 +207,7 @@ func RegisterDomainHandlers(g *echo.Group, secret string) {
 		tx := db.DB.Begin()
 
 		// Каскадное удаление "сирот"
+		tx.Where("username IN (?)", tx.Model(&models.Mailbox{}).Select("username").Where("domain = ?", id)).Delete(&models.MailboxAppPassword{})
 		tx.Where("domain = ?", id).Delete(&models.Vacation{})
 		tx.Where("domain = ?", id).Delete(&models.Mailbox{})
 		tx.Where("domain = ?", id).Delete(&models.Alias{})

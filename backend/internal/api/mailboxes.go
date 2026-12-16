@@ -77,16 +77,20 @@ func RegisterMailboxHandlers(g *echo.Group, secret string) {
 
 		type MailboxWithQuota struct {
 			models.Mailbox
-			QuotaUsed int64 `json:"quota_used"`
-			Messages  int   `json:"messages"`
+			QuotaUsed         int64 `json:"quota_used"`
+			Messages          int   `json:"messages"`
+			AppPasswordCount  int   `json:"app_password_count"`
+			AppPasswordExists bool  `json:"app_password_exists"`
+			AppPasswordActive bool  `json:"app_password_active"`
 		}
 
 		var mailboxes []MailboxWithQuota
 
 		// Используем алиасы m и q для ясности
 		err := dbQuery.
-			Select("mailbox.*, COALESCE(quota2.bytes, 0) as quota_used, COALESCE(quota2.messages, 0) as messages").
+			Select("mailbox.*, COALESCE(quota2.bytes, 0) as quota_used, COALESCE(quota2.messages, 0) as messages, COALESCE(app_pw.app_password_count, 0) as app_password_count, (COALESCE(app_pw.app_password_count, 0) > 0) as app_password_exists, COALESCE(app_pw.app_password_active, 0) as app_password_active").
 			Joins("LEFT JOIN quota2 ON quota2.username = mailbox.username").
+			Joins("LEFT JOIN (SELECT username, COUNT(*) AS app_password_count, MAX(active) AS app_password_active FROM ma_mailbox_app_passwords GROUP BY username) app_pw ON app_pw.username = mailbox.username").
 			Offset(offset).Limit(limit).
 			Order("mailbox.username ASC").
 			Scan(&mailboxes).Error
@@ -421,6 +425,12 @@ func RegisterMailboxHandlers(g *echo.Group, secret string) {
 		if err := tx.Where("email = ?", username).Delete(&models.Vacation{}).Error; err != nil {
 			tx.Rollback()
 			return c.JSON(http.StatusInternalServerError, map[string]string{"error": "failed to delete associated vacation"})
+		}
+
+		// Удаляем дополнительный пароль приложения, если есть
+		if err := tx.Where("username = ?", username).Delete(&models.MailboxAppPassword{}).Error; err != nil {
+			tx.Rollback()
+			return c.JSON(http.StatusInternalServerError, map[string]string{"error": "failed to delete associated app password"})
 		}
 
 		tx.Commit()
@@ -832,6 +842,7 @@ func RegisterMailboxHandlers(g *echo.Group, secret string) {
 			tx.Where("username = ?", username).Delete(&models.Mailbox{})
 			tx.Where("address = ?", username).Delete(&models.Alias{})
 			tx.Where("email = ?", username).Delete(&models.Vacation{})
+			tx.Where("username = ?", username).Delete(&models.MailboxAppPassword{})
 		}
 
 		tx.Commit()
@@ -917,6 +928,9 @@ func RegisterMailboxHandlers(g *echo.Group, secret string) {
 		audit.Log(db.DB, claims.Username, existing.Domain, "change mailbox password via patch", username)
 		return c.JSON(http.StatusOK, map[string]string{"message": "password updated"})
 	}, auth.RequireScope("mailbox:password", "mailboxes"))
+
+	// Маршруты управления дополнительными паролями приложений для почтовых ящиков
+	RegisterAppPasswordHandlers(mailboxesManage)
 }
 
 // getWebmailURL формирует адрес веб-почты на основе хоста MailAdmin или домена ящика

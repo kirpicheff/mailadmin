@@ -247,6 +247,26 @@
               </td>
               <td class="px-8 py-5">
                 <div class="flex items-center gap-2 justify-center">
+                  <button
+                    v-if="item.type === 'mailbox'"
+                    @click="openAppPasswordModal(item.address)"
+                    :class="item.app_password_exists
+                      ? (item.app_password_active
+                        ? 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-200 dark:border-emerald-500/30 hover:bg-emerald-100 dark:hover:bg-emerald-500/20'
+                        : 'bg-amber-50 dark:bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-200 dark:border-amber-500/30 hover:bg-amber-100 dark:hover:bg-amber-500/20')
+                      : 'bg-slate-50 dark:bg-slate-800 text-slate-400 hover:text-amber-500 hover:bg-white dark:hover:bg-slate-700 border-slate-200 dark:border-slate-700'"
+                    class="relative p-2 rounded-lg border transition-all shadow-sm"
+                    :title="item.app_password_count > 0 ? `${t('mailboxes.actions.app_password')} (${item.app_password_count})` : t('mailboxes.actions.app_password')"
+                  >
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z" /></svg>
+                    <span
+                      v-if="item.app_password_count > 0"
+                      class="absolute -top-1.5 -right-1.5 min-w-[16px] h-4 px-1 rounded-full text-[9px] font-black leading-4 text-center text-white"
+                      :class="item.app_password_active ? 'bg-emerald-500' : 'bg-amber-500'"
+                    >
+                      {{ item.app_password_count }}
+                    </span>
+                  </button>
                   <button v-if="item.type === 'mailbox'" @click="openSieveModal(item.address)" class="p-2 bg-slate-50 dark:bg-slate-800 text-slate-400 hover:text-indigo-500 hover:bg-white dark:hover:bg-slate-700 rounded-lg border border-slate-200 dark:border-slate-700 transition-all shadow-sm" :title="t('mailboxes.actions.sieve_filters')">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z" /></svg>
                   </button>
@@ -343,6 +363,7 @@
     <ImportMailboxesModal v-if="showImportModal" :domain="selectedDomain" @close="showImportModal = false" @save="onSaved" />
     <ImportAliasesModal v-if="showImportAliasesModal" :domain="selectedDomain" :domains="domains" @close="showImportAliasesModal = false" @save="onSaved" />
     <SieveFiltersModal :show="showSieveModal" :username="sieveTarget" @close="showSieveModal = false" />
+    <AppPasswordModal v-if="showAppPasswordModal" :username="appPasswordTarget" @close="showAppPasswordModal = false" @updated="fetchData" />
   </div>
 </template>
 
@@ -355,6 +376,7 @@ import MassCreateModal from '@/components/MassCreateModal.vue'
 import ImportMailboxesModal from '@/components/ImportMailboxesModal.vue'
 import ImportAliasesModal from '@/components/ImportAliasesModal.vue'
 import SieveFiltersModal from '@/components/SieveFiltersModal.vue'
+import AppPasswordModal from '@/components/AppPasswordModal.vue'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/store/auth'
 
@@ -393,11 +415,18 @@ const showImportModal = ref(false)
 const showImportAliasesModal = ref(false)
 const showSieveModal = ref(false)
 const sieveTarget = ref('')
+const showAppPasswordModal = ref(false)
+const appPasswordTarget = ref('')
 const editingItem = ref(null)
 
 const openSieveModal = (target) => {
   sieveTarget.value = target
   showSieveModal.value = true
+}
+
+const openAppPasswordModal = (target) => {
+  appPasswordTarget.value = target
+  showAppPasswordModal.value = true
 }
 
 const selectedItems = ref(new Set())

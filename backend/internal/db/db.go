@@ -101,5 +101,41 @@ func InitDB(dsn string) {
 		log.Fatalf("failed to migrate database: %v", err)
 	}
 
+	// 3. Создание таблицы дополнительных паролей приложений со строгой кодировкой utf8_general_ci
+	// для совместимости INNER JOIN с таблицей mailbox (без Illegal mix of collations)
+	createAppPasswordsTableSQL := `
+CREATE TABLE IF NOT EXISTS ma_mailbox_app_passwords (
+  id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  username VARCHAR(255) NOT NULL,
+  password VARCHAR(255) NOT NULL,
+  label VARCHAR(100) NOT NULL DEFAULT '',
+  active TINYINT(1) NOT NULL DEFAULT 1,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_ma_app_pass_username (username)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8 COLLATE=utf8_general_ci;`
+	if err := DB.Exec(createAppPasswordsTableSQL).Error; err != nil {
+		log.Fatalf("failed to create ma_mailbox_app_passwords table: %v", err)
+	}
+
+	// Миграция: если ранее был создан уникальный индекс uq_ma_app_pass_username,
+	// заменяем его на обычный индекс idx_ma_app_pass_username для хранения нескольких паролей на ящик
+	var oldUniqueIdx int
+	DB.Raw("SELECT 1 FROM information_schema.statistics WHERE table_schema = DATABASE() AND table_name = 'ma_mailbox_app_passwords' AND index_name = 'uq_ma_app_pass_username' LIMIT 1").Scan(&oldUniqueIdx)
+	if oldUniqueIdx == 1 {
+		var newIdx int
+		DB.Raw("SELECT 1 FROM information_schema.statistics WHERE table_schema = DATABASE() AND table_name = 'ma_mailbox_app_passwords' AND index_name = 'idx_ma_app_pass_username' LIMIT 1").Scan(&newIdx)
+		if newIdx == 1 {
+			if err := DB.Exec("ALTER TABLE ma_mailbox_app_passwords DROP INDEX uq_ma_app_pass_username").Error; err != nil {
+				log.Printf("Warning: failed to drop old unique index uq_ma_app_pass_username: %v", err)
+			}
+		} else {
+			if err := DB.Exec("ALTER TABLE ma_mailbox_app_passwords DROP INDEX uq_ma_app_pass_username, ADD KEY idx_ma_app_pass_username (username)").Error; err != nil {
+				log.Printf("Warning: failed to migrate index on ma_mailbox_app_passwords: %v", err)
+			}
+		}
+	}
+
 	log.Println("Database connection established and initialized.")
 }
