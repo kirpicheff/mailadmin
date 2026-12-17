@@ -3,7 +3,7 @@ import { ref, computed, onMounted, onUnmounted } from 'vue'
 import api from '@/api/axios'
 import { useI18n } from 'vue-i18n'
 
-const { t } = useI18n()
+const { t, te } = useI18n()
 
 const stats = ref({
   domains_count: 0,
@@ -51,8 +51,10 @@ const formatBytes = (bytes) => {
 
 const translateAction = (action) => {
   if (!action) return ''
-  const tKey = action.toLowerCase().replace(/ /g, '_')
-  return t(`actions.${tKey}`) || action
+  let tKey = action.toLowerCase().replace(/ /g, '_')
+  if (tKey === 'create_mailbox_+_alias') tKey = 'create_mailbox_alias'
+  const fullKey = `actions.${tKey}`
+  return te(fullKey) ? t(fullKey) : action
 }
 
 const formatDate = (dateStr) => {

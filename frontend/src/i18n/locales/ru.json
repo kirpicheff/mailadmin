@@ -465,8 +465,19 @@
     "queue_flush": "Принудительная отправка очереди",
     "queue_delete": "Удаление сообщения из очереди",
     "fail2ban_unban": "Разблокировка IP",
+    "fail2ban_whitelist_add": "Добавление IP в белый список",
+    "fail2ban_whitelist_delete": "Удаление IP из белого списка",
     "update_notification_rules": "Изменение правил уведомлений",
-    "delete_notification_rules": "Удаление правил уведомлений"
+    "delete_notification_rules": "Удаление правил уведомлений",
+    "create_app_password": "Создание доп. пароля",
+    "upsert_app_password": "Сохранение доп. пароля",
+    "toggle_app_password_status": "Смена статуса доп. пароля",
+    "delete_app_password": "Удаление доп. пароля",
+    "change_mailbox_password_via_patch": "Смена пароля ящика (API)",
+    "batch_import_mailboxes": "Импорт почтовых ящиков",
+    "batch_import_aliases": "Импорт рассылок",
+    "send_email": "Отправка письма",
+    "broadcast": "Массовая рассылка"
   },
   "login": {
     "title": "MailAdmin",
