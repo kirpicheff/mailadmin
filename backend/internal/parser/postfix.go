@@ -70,7 +70,7 @@ type KeyValue struct {
 var (
 	// Базовый разбор строки лога Postfix с захватом PID
 	// Пример: Jul 14 21:17:20 hostname postfix/smtpd[12345]: 4B87F40CCF: client=unknown[1.2.3.4]
-	lineRegex = regexp.MustCompile(`^([A-Z][a-z]{2}\s+\d+\s+\d{2}:\d{2}:\d{2}|\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:[+-]\d{2}:\d{2}|Z))\s+(\S+)\s+postfix/([^\[:]+)(?:\[(\d+)\])?:(?:\s+([0-9a-zA-Z]+):)?\s*(.*)$`)
+	lineRegex = regexp.MustCompile(`^([A-Z][a-z]{2}\s+\d+\s+\d{2}:\d{2}:\d{2}|\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:[+-]\d{2}:\d{2}|Z)?)\s+(\S+)\s+postfix/([^\[:]+)(?:\[(\d+)\])?:(?:\s+([0-9a-zA-Z]+):)?\s*(.*)$`)
 
 	// Разбор информации о клиенте в smtpd
 	clientRegex = regexp.MustCompile(`client=([^\[]+)\[([^\]]+)\]`)

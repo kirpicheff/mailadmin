@@ -104,3 +104,31 @@ func TestParsePostfixLogs(t *testing.T) {
 		t.Errorf("Неверные данные отказа: %+v", rej)
 	}
 }
+
+func TestParsePostfixLogsSpaceTimestamp(t *testing.T) {
+	// Формат даты YYYY-MM-DD HH:MM:SS без часового пояса и с уровнем syslog (mail.info)
+	testLogs := []string{
+		"2026-12-17 23:08:59 mail.info postfix/smtpd[3979]: 52478681388: client=mx.avtolyder.ru[83.239.81.102]",
+		"2026-12-17 23:08:59 mail.info postfix/cleanup[3986]: 52478681388: message-id=<test@anyport.ru>",
+		"2026-12-17 23:09:00 mail.info postfix/cleanup[3986]: 52478681388: milter-reject: END-OF-MESSAGE from mx.avtolyder.ru[83.239.81.102]: 4.7.1 Try again later; from=<support@anyport.ru> to=<yakovenko@santehcentr.com> proto=ESMTP helo=<mx.avtolyder.ru>",
+		"2026-12-17 23:10:01 mail.info postfix/smtpd[4010]: AA11BB22CC3: client=mail.example.com[1.2.3.4]",
+		"2026-12-17 23:10:02 mail.info postfix/qmgr[4011]: AA11BB22CC3: from=<user@example.com>, size=512, nrcpt=1",
+		"2026-12-17 23:10:03 mail.info postfix/lmtp[4012]: AA11BB22CC3: to=<dest@santehcentr.com>, relay=127.0.0.1[127.0.0.1]:24, delay=0.5, delays=0.1/0/0.2/0.2, dsn=2.0.0, status=sent (250 2.0.0 Ok)",
+	}
+
+	result := ParsePostfixLogs(testLogs)
+
+	if result.RejectCount != 1 {
+		t.Fatalf("Ожидался 1 milter-reject, получено: %d", result.RejectCount)
+	}
+	if result.Rejects[0].Timestamp != "2026-12-17 23:09:00" || result.Rejects[0].From != "support@anyport.ru" || result.Rejects[0].To != "yakovenko@santehcentr.com" {
+		t.Errorf("Неверные данные milter-reject: %+v", result.Rejects[0])
+	}
+
+	if result.TotalTransactions != 1 || result.SentCount != 1 {
+		t.Fatalf("Ожидалась 1 отправленная транзакция, получено total=%d sent=%d", result.TotalTransactions, result.SentCount)
+	}
+	if result.Transactions[0].QueueID != "AA11BB22CC3" || result.Transactions[0].Timestamp != "2026-12-17 23:10:01" {
+		t.Errorf("Неверные данные транзакции: %+v", result.Transactions[0])
+	}
+}
