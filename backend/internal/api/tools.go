@@ -3,7 +3,6 @@ package api
 import (
 	"encoding/base64"
 	"fmt"
-	"net"
 	"net/http"
 	"sync"
 	"time"
@@ -17,7 +16,8 @@ import (
 )
 
 // RegisterToolsHandlers регистрирует вспомогательные инструменты
-func RegisterToolsHandlers(g *echo.Group, secret string) {
+func RegisterToolsHandlers(g *echo.Group, secret string, dnsServers []string) {
+	dns := newDNSClient(dnsServers)
 	tools := g.Group("/tools")
 	tools.Use(auth.JWTMiddleware(secret))
 	tools.Use(auth.RequireScope("all"))
@@ -25,7 +25,7 @@ func RegisterToolsHandlers(g *echo.Group, secret string) {
 	// Проверка MX записи для домена
 	tools.GET("/check-mx/:domain", func(c echo.Context) error {
 		domain := c.Param("domain")
-		mxs, err := net.LookupMX(domain)
+		mxs, err := dns.LookupMX(domain)
 		if err != nil {
 			return c.JSON(http.StatusOK, map[string]interface{}{"valid": false, "error": err.Error()})
 		}

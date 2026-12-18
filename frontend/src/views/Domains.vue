@@ -72,9 +72,12 @@
                       </div>
                    </div>
                 </div>
-                <div v-else class="flex flex-col items-center gap-1">
+                <div v-else class="group/mx relative inline-flex flex-col items-center gap-1">
                    <div class="w-2.5 h-2.5 rounded-full bg-red-500 shadow-lg shadow-red-500/20"></div>
                    <span class="text-[9px] font-black text-red-600 dark:text-red-400 uppercase tracking-tight">{{ t('mx.invalid') }}</span>
+                   <div v-if="mxStatus[d.domain]?.error" class="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 hidden group-hover/mx:block w-60 p-3 bg-white dark:bg-slate-800 rounded-xl shadow-2xl border border-red-200 dark:border-red-900/50 z-10 animate-in fade-in zoom-in duration-200 text-left">
+                      <p class="text-[10px] font-bold text-red-600 dark:text-red-400 break-words">{{ mxStatus[d.domain].error }}</p>
+                   </div>
                 </div>
               </td>
               

@@ -17,6 +17,7 @@ type Config struct {
 	SieveRoot        string
 	LogPath          string
 	DovecotConfigDir string
+	DNSServers       []string
 
 	// Параметры почтового сервера для autoconfig / autodiscover
 	MailServer  string
@@ -90,6 +91,23 @@ func LoadConfig() *Config {
 		origins = []string{"http://localhost:5173"}
 	}
 
+	// Настройка DNS-серверов для проверки почтовых записей (MX, SPF, DKIM, DMARC, RBL)
+	dnsRaw := strings.TrimSpace(os.Getenv("DNS_SERVERS"))
+	var dnsServers []string
+	if strings.EqualFold(dnsRaw, "system") {
+		dnsServers = nil
+	} else if dnsRaw != "" {
+		for _, s := range strings.Split(dnsRaw, ",") {
+			trimmed := strings.TrimSpace(s)
+			if trimmed != "" {
+				dnsServers = append(dnsServers, trimmed)
+			}
+		}
+	} else {
+		// По умолчанию используем Яндекс DNS и Google DNS
+		dnsServers = []string{"77.88.8.8:53", "8.8.8.8:53"}
+	}
+
 	// В production (не localhost) секреты обязаны быть заданы через env
 	if addr != ":8080" && addr != "127.0.0.1:8080" {
 		if os.Getenv("JWT_SECRET") == "" {
@@ -112,6 +130,7 @@ func LoadConfig() *Config {
 		SieveRoot:        sieveRoot,
 		LogPath:          logPath,
 		DovecotConfigDir: dovecotConfigDir,
+		DNSServers:       dnsServers,
 		MailServer:       strings.TrimSpace(os.Getenv("MAIL_SERVER")),
 		IMAPHost:         strings.TrimSpace(os.Getenv("IMAP_HOST")),
 		IMAPPort:         strings.TrimSpace(os.Getenv("IMAP_PORT")),

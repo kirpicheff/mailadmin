@@ -122,12 +122,12 @@ func main() {
 	api.RegisterTokenHandlers(apiGroup, cfg.JWTSecret)
 
 	// Инструменты и Автоответчик
-	api.RegisterToolsHandlers(apiGroup, cfg.JWTSecret)
+	api.RegisterToolsHandlers(apiGroup, cfg.JWTSecret, cfg.DNSServers)
 	api.RegisterVacationHandlers(apiGroup, cfg.JWTSecret)
 
 	// Диагностика
 	diagGroup := apiGroup.Group("/diagnostics")
-	api.RegisterDiagnosticsHandlers(diagGroup, cfg.JWTSecret)
+	api.RegisterDiagnosticsHandlers(diagGroup, cfg.JWTSecret, cfg.DNSServers)
 
 	// Управление Sieve-фильтрами
 	sieveGroup := apiGroup.Group("/sieve")

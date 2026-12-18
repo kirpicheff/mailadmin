@@ -57,7 +57,8 @@ type RBLResult struct {
 	Message string `json:"message,omitempty"`
 }
 
-func RegisterDiagnosticsHandlers(g *echo.Group, secret string) {
+func RegisterDiagnosticsHandlers(g *echo.Group, secret string, dnsServers []string) {
+	dns := newDNSClient(dnsServers)
 	g.Use(auth.JWTMiddleware(secret))
 	g.Use(auth.RequireScope("all"))
 
@@ -75,13 +76,13 @@ func RegisterDiagnosticsHandlers(g *echo.Group, secret string) {
 		}
 
 		// 1. MX Records
-		mxs, _ := net.LookupMX(domain)
+		mxs, _ := dns.LookupMX(domain)
 		for _, mx := range mxs {
 			result.MX = append(result.MX, mx.Host)
 		}
 
 		// 2. SPF
-		txts, _ := net.LookupTXT(domain)
+		txts, _ := dns.LookupTXT(domain)
 		for _, txt := range txts {
 			if strings.HasPrefix(txt, "v=spf1") {
 				result.SPF.Value = txt
@@ -95,7 +96,7 @@ func RegisterDiagnosticsHandlers(g *echo.Group, secret string) {
 		}
 
 		// 3. DMARC
-		dmarctxts, _ := net.LookupTXT("_dmarc." + domain)
+		dmarctxts, _ := dns.LookupTXT("_dmarc." + domain)
 		for _, txt := range dmarctxts {
 			if strings.HasPrefix(txt, "v=DMARC1") {
 				result.DMARC.Value = txt
@@ -111,7 +112,7 @@ func RegisterDiagnosticsHandlers(g *echo.Group, secret string) {
 		// 4. DKIM (проверяем популярные селекторы)
 		selectors := []string{"default", "mail", "postfix", "google"}
 		for _, s := range selectors {
-			dkimtxts, _ := net.LookupTXT(s + "._domainkey." + domain)
+			dkimtxts, _ := dns.LookupTXT(s + "._domainkey." + domain)
 			for _, txt := range dkimtxts {
 				if strings.Contains(txt, "v=DKIM1") || strings.Contains(txt, "k=rsa") {
 					result.DKIM = append(result.DKIM, DKIMResult{
@@ -138,10 +139,10 @@ func RegisterDiagnosticsHandlers(g *echo.Group, secret string) {
 		// 6. RBL Check (проверяем IP первого MX-сервера)
 		if len(result.MX) > 0 {
 			mxHost := strings.TrimSuffix(result.MX[0], ".")
-			ips, _ := net.LookupIP(mxHost)
+			ips, _ := dns.LookupIP(mxHost)
 			if len(ips) > 0 {
 				ip := ips[0].String()
-				result.RBL = checkRBL(ip)
+				result.RBL = checkRBL(dns, ip)
 			}
 		}
 
@@ -172,7 +173,7 @@ func checkSSL(host string, port int) SSLResult {
 	}
 }
 
-func checkRBL(ip string) []RBLResult {
+func checkRBL(dns *dnsClient, ip string) []RBLResult {
 	rbls := []string{
 		"zen.spamhaus.org",
 		"bl.spamcop.net",
@@ -187,7 +188,7 @@ func checkRBL(ip string) []RBLResult {
 
 	var results []RBLResult
 	for _, rbl := range rbls {
-		_, err := net.LookupHost(reverseIP + "." + rbl)
+		_, err := dns.LookupHost(reverseIP + "." + rbl)
 		results = append(results, RBLResult{
 			Server: rbl,
 			Listed: err == nil,
